@@ -1,0 +1,3 @@
+[submodule "dendrite_variants"]
+	path = dendrite_variants
+	url = https://github.com/PerforatedAI/dendrite_variants.git
