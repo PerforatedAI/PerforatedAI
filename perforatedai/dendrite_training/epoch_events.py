@@ -2,15 +2,9 @@ from __future__ import annotations
 
 from typing import Iterator
 
-try:
-    from perforatedbp.cleanup_helper_functions import is_in_dendrite_training_mode
-except ModuleNotFoundError as e:
-    # Only pass if perforatedbp package itself is missing
-    if e.name == "perforatedbp":
-        pass
-    else:
-        # perforatedbp exists but is missing a dependency
-        raise
+# Step 5.7 of isolating_dendrite_training.md: is_in_dendrite_training_mode comes from perforatedbp
+# through licensed_adapter, which returns False when perforatedbp is not installed.
+from perforatedai.dendrite_training import licensed_adapter
 
 
 from typing import TYPE_CHECKING
@@ -82,7 +76,7 @@ def _dendrite_losses_in_training_mode(
     Yields:
         Each dendrite module's ``DendriteLoss`` object, in ``neuron_module_vector`` order.
     """
-    if not is_in_dendrite_training_mode(neuron_module_tracker):
+    if not licensed_adapter.is_in_dendrite_training_mode(neuron_module_tracker):
         return
     for neuron_module in neuron_module_tracker.neuron_module_vector:
         dendrite_loss: 'DendriteLoss | None' = getattr(neuron_module.dendrite_module, "dendrite_loss", None)
@@ -109,7 +103,7 @@ def _dendrite_losses_and_trackers_in_training_mode(
     Yields:
         Each module's ``(dendrite_loss, dendrite_values[0])`` pair, in ``neuron_module_vector`` order.
     """
-    if not is_in_dendrite_training_mode(tracker):
+    if not licensed_adapter.is_in_dendrite_training_mode(tracker):
         return
     for neuron_module in tracker.neuron_module_vector:
         dendrite_module: 'MPA.PAIDendriteModule' = neuron_module.dendrite_module
