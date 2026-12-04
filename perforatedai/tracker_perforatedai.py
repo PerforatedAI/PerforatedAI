@@ -3867,7 +3867,6 @@ class PAINeuronModuleTracker:
                             _layer.dendrite_module.best_candidate_module[_m] = (
                                 copy.deepcopy(_layer.dendrite_module.candidate_module[_m])
                             )
-                        _dv.best_score_improved_this_epoch[0].copy_(torch.tensor(1))
                         if _lid < len(self.member_vars["best_scores"]):
                             while len(self.member_vars["best_candidate_saved_at"]) <= _lid:
                                 self.member_vars["best_candidate_saved_at"].append(-1)
