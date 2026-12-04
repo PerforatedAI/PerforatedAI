@@ -4,7 +4,7 @@ setup(
     name="perforatedai",
     # Remember to also edit setupCython
     version="4.0.2",
-    packages=["perforatedai", "dashboard_utils"],
+    packages=["perforatedai", "perforatedai.dendrite_training", "dashboard_utils"],
     package_data={"perforatedai": ["*.json"]},
     include_package_data=True,
     author="PerforatedAI",
