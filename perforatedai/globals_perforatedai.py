@@ -14,8 +14,9 @@ import torch.nn as nn
 
 # Re-exported so every module that already imports globals_perforatedai as GPA can
 # reference GPA.NODE_AXIS / GPA.REDUCE_AXIS / GPA.NOT_REDUCE_OR_NODE_AXIS without a new
-# import. dendrite_axis_codes is a leaf module (imports nothing), so this cannot cycle.
-from perforatedai.dendrite_axis_codes import (
+# import. perforatedai.dendrite_training.axis_codes is a leaf module (imports nothing), and the
+# package perforatedai.dendrite_training imports nothing either, so this cannot cycle.
+from perforatedai.dendrite_training.axis_codes import (
     NODE_AXIS,
     NOT_REDUCE_OR_NODE_AXIS,
     REDUCE_AXIS,
