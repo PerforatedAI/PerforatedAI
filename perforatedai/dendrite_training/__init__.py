@@ -17,4 +17,5 @@ __all__: list[str] = [
     "epoch_events",
     "value_names",
     "dendrite_value_tracker",
+    "backward_filter",
 ]
