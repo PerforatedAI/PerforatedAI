@@ -19,6 +19,9 @@ Modules
   checkpoint loading for PAI models.
 - `perforatedai.tracker_perforatedai` — Training tracker: validation-score
   history, learning-rate management, and deciding when to add dendrites.
+- `perforatedai.dendrite_training` — The code that creates candidate
+  dendrites: the value names, the value tracker, the backward filter and
+  candidate creation.
 - `perforatedai.suggestions_perforatedai` — Analysis of how a run ended
   (`analyze_outcome`), with suggestions for which settings to try next.
 - `perforatedai.library_perforatedai` — Processors and reference
