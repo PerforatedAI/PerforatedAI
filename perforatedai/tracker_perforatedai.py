@@ -1312,9 +1312,10 @@ class PAINeuronModuleTracker:
         self.member_vars["current_scores"] = []
         self.member_var_types["current_scores"] = "float array array"
 
-        # Index into best_scores[layer_id] where best_candidate_module was most recently saved
-        self.member_vars["best_candidate_saved_at"] = {}
-        self.member_var_types["best_candidate_saved_at"] = "int dictionary"
+        # Index into best_scores[layer_id] where best_candidate_module was most recently saved.
+        # -1 means never saved. Grows to len(neuron_module_vector) during P-mode.
+        self.member_vars["best_candidate_saved_at"] = []
+        self.member_var_types["best_candidate_saved_at"] = "int array"
 
         # Times for neuron training epochs
         self.member_vars["n_epoch_times"] = []
@@ -3192,11 +3193,9 @@ class PAINeuronModuleTracker:
                     color=color,
                 )
 
-                _save_idx = self.member_vars["best_candidate_saved_at"].get(layer_id)
-                if (
-                    _save_idx is not None
-                    and 0 <= _save_idx < len(self.member_vars["best_scores"][layer_id])
-                ):
+                _saved_at = self.member_vars["best_candidate_saved_at"]
+                _save_idx = _saved_at[layer_id] if layer_id < len(_saved_at) else -1
+                if 0 <= _save_idx < len(self.member_vars["best_scores"][layer_id]):
                     ax.plot(
                         _save_idx,
                         self.member_vars["best_scores"][layer_id][_save_idx],
@@ -3870,6 +3869,8 @@ class PAINeuronModuleTracker:
                             )
                         _dv.best_score_improved_this_epoch[0].copy_(torch.tensor(1))
                         if _lid < len(self.member_vars["best_scores"]):
+                            while len(self.member_vars["best_candidate_saved_at"]) <= _lid:
+                                self.member_vars["best_candidate_saved_at"].append(-1)
                             self.member_vars["best_candidate_saved_at"][_lid] = (
                                 len(self.member_vars["best_scores"][_lid]) - 1
                             )
