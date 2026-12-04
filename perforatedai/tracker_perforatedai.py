@@ -1,5 +1,6 @@
 # Copyright (c) 2025 Perforated AI
 
+import copy
 import io
 import math
 import os
@@ -1311,6 +1312,10 @@ class PAINeuronModuleTracker:
         self.member_vars["current_scores"] = []
         self.member_var_types["current_scores"] = "float array array"
 
+        # Index into best_scores[layer_id] where best_candidate_module was most recently saved
+        self.member_vars["best_candidate_saved_at"] = {}
+        self.member_var_types["best_candidate_saved_at"] = "int dictionary"
+
         # Times for neuron training epochs
         self.member_vars["n_epoch_times"] = []
         self.member_var_types["n_epoch_times"] = "float array"
@@ -2521,38 +2526,18 @@ class PAINeuronModuleTracker:
                     with torch.no_grad():
                         if GPA.pc.get_verbose():
                             print(f"Resetting score for {layer.name}")
-                        # Snapshot best_score before reset so we can compute per-epoch improvement
-                        layer.dendrite_module.dendrite_values[
-                            m
-                        ].epoch_start_best_score.copy_(
-                            layer.dendrite_module.dendrite_values[
-                                m
-                            ].best_score.detach()
-                        )
-                        layer.dendrite_module.dendrite_values[
-                            m
-                        ].best_score_improved_this_epoch = (
-                            layer.dendrite_module.dendrite_values[
-                                m
-                            ].best_score_improved_this_epoch
-                            * 0
-                        )
-                        layer.dendrite_module.dendrite_values[
-                            m
-                        ].nodes_best_improved_this_epoch = (
-                            layer.dendrite_module.dendrite_values[
-                                m
-                            ].nodes_best_improved_this_epoch
-                            * 0
-                        )
-                        layer.dendrite_module.dendrite_values[
-                            m
-                        ].nodes_improved_any = (
-                            layer.dendrite_module.dendrite_values[
-                                m
-                            ].nodes_improved_any
-                            * 0
-                        )
+                        dv = layer.dendrite_module.dendrite_values[m]
+                        # These attributes only exist for covariance-based loss classes.
+                        if hasattr(dv, 'epoch_start_best_score'):
+                            # Snapshot best_score before reset so we can compute per-epoch improvement
+                            dv.epoch_start_best_score.copy_(dv.best_score.detach())
+                            dv.best_score_improved_this_epoch = (
+                                dv.best_score_improved_this_epoch * 0
+                            )
+                            dv.nodes_best_improved_this_epoch = (
+                                dv.nodes_best_improved_this_epoch * 0
+                            )
+                            dv.nodes_improved_any = dv.nodes_improved_any * 0
             if GPA.pc.get_perforated_backpropagation():
                 self.member_vars["best_mean_score_improved_this_epoch"] = 0
         self.member_vars["num_epochs_run"] += 1
@@ -3207,6 +3192,20 @@ class PAINeuronModuleTracker:
                     color=color,
                 )
 
+                _save_idx = self.member_vars["best_candidate_saved_at"].get(layer_id)
+                if (
+                    _save_idx is not None
+                    and 0 <= _save_idx < len(self.member_vars["best_scores"][layer_id])
+                ):
+                    ax.plot(
+                        _save_idx,
+                        self.member_vars["best_scores"][layer_id][_save_idx],
+                        "o",
+                        color=color,
+                        markersize=6,
+                        zorder=5,
+                    )
+
                 pd2 = pd.DataFrame(
                     {
                         "Epochs": np.arange(
@@ -3841,7 +3840,39 @@ class PAINeuronModuleTracker:
         ):
             check_new_best(net, accuracy, epochs_since_cycle_switch)
         elif GPA.pc.get_perforated_backpropagation():
+            # Snapshot best_epoch_avg_score per layer before the check fn runs.
+            # All variants update this value inside their score fn; comparing
+            # before vs after lets us detect per-layer saves without touching
+            # the closed-source check fn.
+            _pre_avg = {}
+            for _lid, _layer in enumerate(self.neuron_module_vector):
+                for _m in range(GPA.pc.get_global_candidates()):
+                    _dv = _layer.dendrite_module.dendrite_values[_m]
+                    if hasattr(_dv, "best_epoch_avg_score"):
+                        _pre_avg[(_lid, _m)] = _dv.best_epoch_avg_score[0].item()
+
             TPB.check_best_pai_score_improvement()
+
+            # For each layer whose best_epoch_avg_score just improved, save
+            # best_candidate_module and set best_score_improved_this_epoch so
+            # the plot can mark where the last save occurred.
+            for _lid, _layer in enumerate(self.neuron_module_vector):
+                for _m in range(GPA.pc.get_global_candidates()):
+                    _dv = _layer.dendrite_module.dendrite_values[_m]
+                    _key = (_lid, _m)
+                    if (
+                        _key in _pre_avg
+                        and _dv.best_epoch_avg_score[0].item() > _pre_avg[_key]
+                    ):
+                        with torch.no_grad():
+                            _layer.dendrite_module.best_candidate_module[_m] = (
+                                copy.deepcopy(_layer.dendrite_module.candidate_module[_m])
+                            )
+                        _dv.best_score_improved_this_epoch[0].copy_(torch.tensor(1))
+                        if _lid < len(self.member_vars["best_scores"]):
+                            self.member_vars["best_candidate_saved_at"][_lid] = (
+                                len(self.member_vars["best_scores"][_lid]) - 1
+                            )
 
         # Save the latest model
         if GPA.pc.get_test_saves():
