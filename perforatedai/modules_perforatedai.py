@@ -900,46 +900,9 @@ class TrackedNeuronModule(nn.Module):
         return self.__str__()
 
 
-def init_params(module, neuron_main_module):
-    """Randomize weights after duplicating the main module for the next set of dendrites.
-
-    Parameters
-    ----------
-    module : nn.Module
-        The new dendrite module to initialize.
-    neuron_main_module : nn.Module
-        The main module of the neuron for potential weight scaling.
-
-
-    Returns
-    -------
-    None
-        This function does not return a value.
-    """
-    for param in module.parameters():
-        if param.dtype == torch.uint8:
-            param.data = torch.randint(0, 256, param.size(), dtype=torch.uint8)
-        else:
-            # If factoring in the main modules weights multiply the randn()
-            #  by the average abs value of the main modules weights
-            if GPA.pc.get_candidate_weight_init_by_main():
-                main_module_abs = 0
-                total_main_params = 0
-                for main_param in neuron_main_module.parameters():
-                    main_module_abs += main_param.abs().sum().item()
-                    total_main_params += main_param.numel()
-                if total_main_params > 0:
-                    main_module_abs /= total_main_params
-                else:
-                    main_module_abs = 1.0
-                multiplier = main_module_abs
-            else:
-                multiplier = 1.0
-            param.data = (
-                torch.randn(param.size(), dtype=param.dtype)
-                * GPA.pc.get_candidate_weight_initialization_multiplier()
-                * multiplier
-            )
+# Compatibility re-export: moved to perforatedai.dendrite_training.candidate_creation by step 5.5.
+from perforatedai.dendrite_training.candidate_creation import init_params
+from perforatedai.dendrite_training import candidate_creation
 
 
 class PAIDendriteModule(nn.Module):
@@ -1036,9 +999,7 @@ class PAIDendriteModule(nn.Module):
             self.apply_pb_zero = MPB.apply_pb_zero.__get__(self, type(self))
 
     def set_dendrite_loss_class(self) -> 'DendriteLoss':
-        # TODO currently every PAIDendriteModule has the same loss class, should instead have more customizability
-        loss_class = DLS.get_global_dendrite_loss_class()
-        return loss_class()
+        return candidate_creation.set_dendrite_loss_class(dendrite_module=self)
 
     def __getstate__(self):
         """Tell pickle what to save when this object is serialized (e.g. torch.save).
@@ -1088,9 +1049,7 @@ class PAIDendriteModule(nn.Module):
         nn.Module
             The new dendrite module.
         """
-        if self._create_dendrite_fn is not None:
-            return self._create_dendrite_fn(parent_module)
-        return UPA.deep_copy_pai(parent_module)
+        return candidate_creation.create_dendrite(dendrite_module=self, parent_module=parent_module)
 
     def set_create_dendrite(self, fn):
         """Set a custom function for creating dendrite modules.
@@ -1108,7 +1067,7 @@ class PAIDendriteModule(nn.Module):
         -------
         None
         """
-        self._create_dendrite_fn = fn
+        return candidate_creation.set_create_dendrite(dendrite_module=self, fn=fn)
 
 
     def set_this_output_dimensions(self, new_output_dimensions):
@@ -1158,79 +1117,7 @@ class PAIDendriteModule(nn.Module):
         None
             This function does not return a value.
         """
-        # Candidate module
-        self.candidate_module = nn.ModuleList([])
-        # Copy that is unused for open source version
-        self.best_candidate_module = nn.ModuleList([])
-        if GPA.pc.get_verbose():
-            print(self.name)
-            print("Setting candidate processors")
-        self.candidate_processors = []
-        with torch.no_grad():
-            for i in range(0, GPA.pc.get_global_candidates()):
-
-                new_module = self.create_dendrite(self.parent_module)
-                new_module.requires_grad_(True)
-                init_params(new_module, neuron_main_module)
-                self.candidate_module.append(new_module)
-                best = self.create_dendrite(new_module)
-                best.requires_grad_(False)
-                self.best_candidate_module.append(best)
-                if type(self.parent_module) in GPA.pc.get_modules_with_processing():
-                    module_index = GPA.pc.get_modules_with_processing().index(
-                        type(self.parent_module)
-                    )
-                    self.candidate_processors.append(
-                        GPA.pc.get_modules_processing_classes()[module_index]()
-                    )
-                elif (
-                    type(self.parent_module).__name__
-                    in GPA.pc.get_module_names_with_processing()
-                ):
-                    module_index = GPA.pc.get_module_names_with_processing().index(
-                        type(self.parent_module).__name__
-                    )
-                    self.candidate_processors.append(
-                        GPA.pc.get_module_by_name_processing_classes()[module_index]()
-                    )
-                set_parameter_type(self.candidate_module[i], "candidate")
-                set_parameter_type(self.best_candidate_module[i], "ignored")
-
-        for i in range(0, GPA.pc.get_global_candidates()):
-            self.candidate_module[i].to(GPA.pc.get_device())
-            self.best_candidate_module[i].to(GPA.pc.get_device())
-
-        # Reset the dendrite_values objects
-        for j in range(0, GPA.pc.get_global_candidates()):
-            self.dendrite_values[j].reinitialize_for_pai()
-
-        # If there are already dendrites initialize the dendrite to dendrite connections
-        if self.num_dendrites > 0:
-            self.dendrites_to_candidates = nn.ParameterList()
-            for j in range(0, GPA.pc.get_global_candidates()):
-                self.dendrites_to_candidates.append(
-                    nn.Parameter(
-                        torch.zeros(
-                            (self.num_dendrites, self.out_channels),
-                            device=GPA.pc.get_device(),
-                            dtype=GPA.pc.get_d_type(),
-                        ),
-                        requires_grad=True,
-                    )
-                )
-                if GPA.pc.get_perforated_backpropagation():
-                    MPB.init_candidates(self, j)
-            set_parameter_type(self.dendrites_to_candidates, "candidate")
-            # Initialize best_dendrites_to_candidates_saved to snapshot peak-correlation weights at epoch boundaries
-            self.best_dendrites_to_candidates_saved = []
-            for j in range(0, GPA.pc.get_global_candidates()):
-                self.best_dendrites_to_candidates_saved.append(
-                    torch.zeros(
-                        (self.num_dendrites, self.out_channels),
-                        device=GPA.pc.get_device(),
-                        dtype=GPA.pc.get_d_type(),
-                    )
-                )
+        return candidate_creation.create_new_dendrite_module(dendrite_module=self, neuron_main_module=neuron_main_module)
 
     def clear_processors(self):
         """Clear processors.
