@@ -194,7 +194,7 @@ def perforate_model(
     # import; its perforatedbp imports are only usable when perforated
     # backpropagation is enabled.
     if GPA.pc.get_perforated_backpropagation():
-        from perforatedai.dendrite_loss_events import register_epoch_hooks
+        from perforatedai.dendrite_training.epoch_events import register_epoch_hooks
 
         register_epoch_hooks()
 
