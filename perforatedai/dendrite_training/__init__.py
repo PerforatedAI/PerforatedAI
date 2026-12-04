@@ -18,4 +18,5 @@ __all__: list[str] = [
     "value_names",
     "dendrite_value_tracker",
     "backward_filter",
+    "candidate_creation",
 ]
