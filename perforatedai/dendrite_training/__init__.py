@@ -11,4 +11,10 @@ starting an import cycle (section 4.5 of the plan). ``__all__`` therefore lists 
 strings only.
 """
 
-__all__: list[str] = ["licensed_adapter", "axis_codes", "epoch_events"]
+__all__: list[str] = [
+    "licensed_adapter",
+    "axis_codes",
+    "epoch_events",
+    "value_names",
+    "dendrite_value_tracker",
+]
