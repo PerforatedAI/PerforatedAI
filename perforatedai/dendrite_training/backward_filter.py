@@ -1,10 +1,9 @@
-"""``filter_backward``: the hook on each layer output that sizes the value buffers and passes the error on.
+"""
+filter_backward: the hook on each layer output that sizes the value buffers and passes the error on.
 
-Moved from ``perforatedai.modules_perforatedai`` by step 5.4 of
-``perforatedbp/isolating_dendrite_training.md``. The function is unchanged, except that its call into
-the licensed ``perforatedbp`` package goes through ``licensed_adapter``.
-``PAINeuronModule.forward`` registers it on the layer output, by the name that
-``perforatedai.modules_perforatedai`` re-exports.
+Moved from perforatedai.modules_perforatedai.
+The function is unchanged, except that its call into the licensed perforatedbp package goes through licensed_adapter.
+PAINeuronModule.forward registers it on the layer output, by the name that perforatedai.modules_perforatedai re-exports.
 """
 
 import sys

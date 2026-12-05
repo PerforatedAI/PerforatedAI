@@ -1,13 +1,12 @@
-"""``DendriteValueTracker``: the values that each set of dendrites keeps between batches.
+"""
+DendriteValueTracker  the values that each set of dendrites keeps between batches.
 
-Moved from ``perforatedai.modules_perforatedai`` by step 5.3 of
-``perforatedbp/isolating_dendrite_training.md``. The class is unchanged, except that its call into the
-licensed ``perforatedbp`` package goes through ``licensed_adapter``.
+Moved from perforatedai.modules_perforatedai.
+The class is unchanged, except that its call into the licensed perforatedbp package goes through licensed_adapter.
 
 Every saved model contains objects of this class, and a pickled object names the module of its class.
-The line after the class body therefore keeps the old class path,
-``perforatedai.modules_perforatedai.DendriteValueTracker`` (decision 5 of the plan), where the class
-is re-exported, so that models saved before and after the move load with either version.
+The line after the class body keeps the old class path perforatedai.modules_perforatedai.DendriteValueTracker,
+ where the class is re-exported, so that models saved before and after the move load with either version.
 """
 
 import pdb

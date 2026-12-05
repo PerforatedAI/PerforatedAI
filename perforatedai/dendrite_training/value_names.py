@@ -1,14 +1,13 @@
-"""The lists of value names that a ``DendriteValueTracker`` keeps, and the functions that build them.
+"""
+The lists of value names that a DendriteValueTracker keeps, and the functions that build them.
 
-Moved from ``perforatedai.modules_perforatedai`` by step 5.3 of
-``perforatedbp/isolating_dendrite_training.md``. The code is unchanged, except that the calls into the
-licensed ``perforatedbp`` package go through ``licensed_adapter``.
+Moved from perforatedai.modules_perforatedai.
+The code is unchanged, except that the calls into the licensed perforatedbp package go through licensed_adapter.
 
-``perforatedai.modules_perforatedai`` re-exports the four lists, the five ``get_*`` functions and
-``invalidate_cached_value_names``. It does not re-export the eight ``_cached_*`` variables: a name
-imported from another module is a copy taken at import time, so reading or writing a cache variable
-through ``modules_perforatedai`` would not reach the variable here. Code outside this module clears
-the caches with ``invalidate_cached_value_names()``.
+perforatedai.modules_perforatedai re-exports the 4 lists, the 5 get_* functions and invalidate_cached_value_names.
+It does not re-export the 8 _cached_* variables: a name imported from another module is a copy taken at import time,
+ so reading or writing a cache variable through modules_perforatedai would not reach the variable here.
+Code outside this module clears the caches with invalidate_cached_value_names().
 """
 
 from perforatedai import globals_perforatedai as GPA
@@ -139,7 +138,7 @@ def get_VALUE_TRACKER_ARRAYS():
     Returns
     -------
     list[str]
-        Names of array-valued fields tracked in ``DendriteValueTracker``.
+        Names of array-valued fields tracked in DendriteValueTracker.
     """
     global _cached_value_tracker_arrays, _cached_value_tracker_pb_state
     current_pb_state = GPA.pc.get_perforated_backpropagation()
@@ -196,13 +195,13 @@ def get_DENDRITE_SAVE_VALUES():
 def invalidate_cached_value_names() -> None:
     """Clear the cached lists of tensor and single value names, so that the next call rebuilds them.
 
-    ``perforatedbp`` calls this after it changes what the lists contain (a new dendrite loss mode, or
-    the values of a dendrite variant). It used to write ``None`` into the cache variables through
-    ``perforatedai.modules_perforatedai``, which no longer reaches them after the move.
+    perforatedbp calls this after it changes what the lists contain (a new dendrite loss mode, or
+    the values of a dendrite variant). It used to write None into the cache variables through
+    perforatedai.modules_perforatedai, which no longer reaches them after the move.
 
     Clearing all four variables gives the same lists as clearing only some of them: a cache variable
-    that holds ``None`` makes the next call of its ``get_*`` function rebuild the list from the same
-    setting and the same loss class. The cache of ``get_VALUE_TRACKER_ARRAYS`` is not cleared, because
+    that holds None makes the next call of its get_* function rebuild the list from the same
+    setting and the same loss class. The cache of get_VALUE_TRACKER_ARRAYS is not cleared, because
     no caller cleared it before.
 
     Returns:
