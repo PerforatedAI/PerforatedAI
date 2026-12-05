@@ -1,20 +1,20 @@
-"""Creation of candidate dendrites: ``init_params`` and the bodies of four ``PAIDendriteModule`` methods.
+"""
+Creation of candidate dendrites - init_params and the bodies of four PAIDendriteModule methods.
 
-Moved from ``perforatedai.modules_perforatedai`` by step 5.5 of
-``perforatedbp/isolating_dendrite_training.md``.
+Moved from perforatedai.modules_perforatedai.
 
-* ``init_params`` is unchanged; ``modules_perforatedai`` re-exports it.
-* ``create_new_dendrite_module``, ``create_dendrite``, ``set_create_dendrite`` and
-  ``set_dendrite_loss_class`` hold the bodies of the ``PAIDendriteModule`` methods of the same names,
-  with ``self`` renamed to ``dendrite_module``. The methods stay on the class with their signatures
-  and docstrings, and each calls its function here. Calls from one of these functions to another go
-  through the object (``dendrite_module.create_dendrite(...)``), so that a function installed with
-  ``set_create_dendrite`` and a method overridden in a subclass keep working. Every attribute stays
-  on the dendrite module.
+* init_params is unchanged, modules_perforatedai re-exports it.
+* create_new_dendrite_module, create_dendrite, set_create_dendrite and set_dendrite_loss_class
+  hold the bodies of the PAIDendriteModule methods of the same names,
+  with self renamed to dendrite_module. The methods stay on the class with their signatures and docstrings,
+  and each calls its function here. Calls from one of these functions to another go
+  through the object (dendrite_module.create_dendrite(...)), so that a function installed with
+  set_create_dendrite and a method overridden in a subclass keep working.
+  Every attribute stays on the dendrite module.
 
-The calls into the licensed ``perforatedbp`` package go through ``licensed_adapter``.
-``set_parameter_type`` and ``utils_perforatedai`` are imported inside the functions that use them,
-because ``modules_perforatedai`` imports this module at module level (section 4.5 of the plan).
+The calls into the licensed perforatedbp package go through licensed_adapter.
+set_parameter_type and utils_perforatedai are imported inside the functions that use them,
+because modules_perforatedai imports this module at module level.
 """
 
 import torch
@@ -204,7 +204,7 @@ def set_create_dendrite(dendrite_module, fn):
     Parameters
     ----------
     fn : callable
-        A function with signature ``fn(parent_module) -> nn.Module``.
+        A function with signature fn(parent_module) -> nn.Module.
 
     Returns
     -------
