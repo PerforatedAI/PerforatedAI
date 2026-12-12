@@ -2373,10 +2373,16 @@ def _set_perforation_targets_interactive(model):
     GPA.pc.__dict__["_tui_editing"] = True
     entered_alt_screen = False
     quit_requested = False
+    _PAI_TUI_STATUS_FILE = "/tmp/pai_tui_open"
 
     try:
         enter_alternate_screen()
         entered_alt_screen = True
+        try:
+            with open(_PAI_TUI_STATUS_FILE, "w") as _f:
+                _f.write(str(os.getpid()))
+        except OSError:
+            pass
         normalize_selection_conflicts()
 
         entries = get_module_entries(model)
@@ -2433,26 +2439,29 @@ def _set_perforation_targets_interactive(model):
 
             config_file = GPA.pc.get_config_file()
             if not config_file:
-                current_save_name = GPA.pc.get_save_name() or "PAI"
                 relative_config_name = _config_target_path()
-                exit_alternate_screen()
-                print("\x1b[2J\x1b[H", end="")
-                print("No config_file is set.")
-                print(
-                    "Enter a local JSON filename/path to create a reusable "
-                    "configuration file."
-                )
-                print(
-                    f"You currently have save_name='{current_save_name}'. Choose "
-                    f"'{relative_config_name}' to skip this screen next time without "
-                    "changing your perforate_model call."
-                )
-                filename = input(
-                    f"Config filename/path [{relative_config_name}] "
-                    "(blank accepts default): "
-                ).strip()
-                GPA.pc.__dict__["_config_file"] = filename or relative_config_name
-                enter_alternate_screen()
+                if os.environ.get("PAI_CONFIG_MODE"):
+                    GPA.pc.__dict__["_config_file"] = relative_config_name
+                else:
+                    current_save_name = GPA.pc.get_save_name() or "PAI"
+                    exit_alternate_screen()
+                    print("\x1b[2J\x1b[H", end="")
+                    print("No config_file is set.")
+                    print(
+                        "Enter a local JSON filename/path to create a reusable "
+                        "configuration file."
+                    )
+                    print(
+                        f"You currently have save_name='{current_save_name}'. Choose "
+                        f"'{relative_config_name}' to skip this screen next time without "
+                        "changing your perforate_model call."
+                    )
+                    filename = input(
+                        f"Config filename/path [{relative_config_name}] "
+                        "(blank accepts default): "
+                    ).strip()
+                    GPA.pc.__dict__["_config_file"] = filename or relative_config_name
+                    enter_alternate_screen()
 
             GPA.pc.persist_config_outputs(overwrite_config_file=True)
             persist_module_settings_updates(
@@ -3027,6 +3036,10 @@ def _set_perforation_targets_interactive(model):
     finally:
         if entered_alt_screen:
             exit_alternate_screen()
+        try:
+            os.remove(_PAI_TUI_STATUS_FILE)
+        except OSError:
+            pass
         GPA.pc.__dict__["_auto_persist_config"] = previous_auto_persist
         GPA.pc.__dict__["_tui_editing"] = False
 

@@ -20,8 +20,6 @@ Feel free to reference these when helping users debug or understand implementati
 
 When the user says **"Perforate my model"**, start the interactive setup process.
 
-**IMPORTANT: Your role is to analyze code and make edits. Never run the user's training script - only ask them to run it and provide output.**
-
 **First, check if PAI is already partially integrated:**
 
 Ask for their training script path, then read it and check for:
@@ -74,7 +72,7 @@ Before doing anything else, install `perforatedai`. A second optional package, `
 - **If open-source only:** Run `pip install perforatedai` and confirm it completed without errors.
 - **If both:** run `pip install perforatedai perforatedbp` and confirm both completed without errors.
 
-Ask them to confirm the install completed without errors before continuing.
+Confirm the install completed without errors before continuing.
 
 ### Step 1: Discovery
 
@@ -138,7 +136,7 @@ Then continue with step 1.2 below — the standard integration steps apply, but 
 
 Options:
 - **1 - Accuracy / Loss / Decision Making / Data Efficiency** - Improve model performance metrics.  Also select this if data improved scores on a smaller dataset is your goal.
-- **2 - Efficiency / Model Size** - Reduce parameters while maintaining performance
+- **2 - Parameter Efficiency / Model Size** - Reduce parameters while maintaining performance
 
 Based on their answer:
 
@@ -304,29 +302,43 @@ These are the same for all model types. Make the change in their file.
 
 ⛔ **STOP. DO NOT WRITE ANY CODE YET. DO NOT CHOOSE MODULES. DO NOT PROCEED PAST THIS BOX WITHOUT COMPLETING IT.**
 
-You MUST ask the user the following question before writing a single line of configuration code. This is not optional. Skipping this question and proceeding to hardcode module names is a failure condition.
+#### Step 3a: Launch the interactive TUI to configure module targets
 
-**Say this to the user, word for word:**
+Do this yourself:
 
-> "Before we hardcode any module selection, we strongly recommend you make that choice yourself using our interactive visual configuration menu.
->
-> **Why:** Claude has not been trained on dendrites, and this skill does not have a perfect template for every model architecture. Human intuition with our config menu is almost always better for this initial step — you can see the full module tree, understand what each layer does in context, and make an informed call. We've seen module choices made by hand with the menu outperform generic templates consistently.
->
-> **How to do it:**
-> 1. We'll add the basic PAI integration code now (imports, `perforate_model`, optimizer, training loop), but we'll leave `configuration_confirmed` **unset** so the menu appears automatically.
-> 2. Run your training script. The interactive config menu will open in your terminal.
-> 3. In the **Targets** panel, explore your model tree and use `p` / `t` to mark modules as perforate / track. Press `h` for a full symbol legend, `?` for the key reference.
-> 4. Press `s` to save your choices and kick off training.
-> 5. Come back here once you have an initial config file — we can help you debug, tune settings, or interpret results.
->
-> If you'd rather have us make an initial guess to start from, just say so and we'll give you a template — but we strongly recommend doing this step yourself first."
+1. **Find the right Python interpreter.** Try `which python3` first. If `import perforatedai` or `import matplotlib` fails, search for a working one: check conda/venv environments (`conda env list`, `ls ~/miniconda3/envs/*/bin/python3`, `ls ~/anaconda3/envs/*/bin/python3`), then try each until one imports both `perforatedai` and `matplotlib` without errors. Use that interpreter for all remaining steps.
 
-**Wait for their answer before doing anything else.**
+2. **Write `/tmp/pai_configure.py`** that sets `os.environ["PAI_CONFIG_MODE"] = "1"`, instantiates the model with the same constructor args as the training script, calls `UPA.export_model_structure(model)`, then calls `CPA.set_perforation_targets(model)`. Always use `from perforatedai import configure_perforatedai as CPA` and `from perforatedai import utils_perforatedai as UPA` — never import `configure_perforatedai` as a top-level module.
 
-- **If they want to use the config menu:** proceed directly to Step 4. Do NOT add any `set_module_names_to_perforate` or `set_output_dimensions` lines — the menu handles that. Only add `set_testing_dendrite_capacity(True)`.
-- **If they explicitly ask you to choose for them:** only then continue with the architecture-specific templates below.
+3. **Test the script first.** Run `<python> /tmp/pai_configure.py 2>&1` without a terminal. It will print a warning about no interactive terminal and exit — that is expected. Fix any import or dependency errors before proceeding. Do not move on until the script exits cleanly (warning only, no traceback).
 
-⛔ **YOU MAY NOT PROCEED PAST THIS POINT WITHOUT HAVING ASKED THE QUESTION AND RECEIVED AN ANSWER.**
+4. **Open a terminal and launch it.** Work through this list in order, moving to the next only if the previous fails:
+   - **tmux**: if `$TMUX` is set or `tmux ls` succeeds, run `tmux new-window "<python> /tmp/pai_configure.py"`. Check `/tmp/pai_tui_open` appears within 5s to confirm it opened.
+   - **gnome-terminal**: run `DISPLAY=:0 DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u)/bus gnome-terminal -- <python> /tmp/pai_configure.py &`. Wait 5s and check `/tmp/pai_tui_open`. If it doesn't appear, check `ps aux | grep pai_configure` — if the process is running but the file is missing, gnome-terminal opened but the script crashed; re-examine the script. If the process is not running at all, gnome-terminal failed to spawn it.
+   - **Other terminal emulators**: try `konsole`, `xfce4-terminal`, `lxterminal`, `kitty`, `alacritty`, `wezterm` in that order — `<emulator> -e <python> /tmp/pai_configure.py &`. Check `/tmp/pai_tui_open` after each.
+   - **xterm**: try `DISPLAY=:0 xterm -e <python> /tmp/pai_configure.py &` and check `/tmp/pai_tui_open`.
+   - **New tmux session**: if no terminal emulator works but a display exists, start a new tmux session: `tmux new-session -d -s pai_config "<python> /tmp/pai_configure.py"` then `tmux attach -t pai_config` via the user's terminal won't work directly — instead tell the user: "Please run `tmux attach -t pai_config` in any terminal window you have open."
+   - **Last resort — SSH without display**: only if `$DISPLAY` is unset and tmux is unavailable, tell the user: "It looks like you're in a headless SSH session without tmux. Please either run `tmux` first (then come back and I'll open the menu automatically), or run this command in your terminal: `<python> /tmp/pai_configure.py`"
+
+5. **Confirm the TUI is open.** Once a launch method succeeds, poll: `for i in $(seq 10); do sleep 1; [ -f /tmp/pai_tui_open ] && echo "open" && break; done`. If `open` prints, tell the user: "Config menu confirmed open." If it never appears after 10s, go back to step 4 and try the next terminal emulator.
+
+6. **Once confirmed open**, tell the user: "Use `p`/`t` to mark modules, press `s` → **Save config and exit** when done, and `?` for additional settings and instructions. Come back here once it closes.
+   > **Why:** Claude has not been trained on dendrites, and this skill does not have a perfect template for every model architecture. Human intuition with our config menu is almost always better for this initial step — you can see the full module tree, understand what each layer does in context, and make an informed call. We've seen module choices made by hand with the menu outperform generic templates consistently."
+
+7. **After they confirm the config saved**, add `config_file="pai_config.json"` to their `perforate_model()` call as the only change to their script.
+
+#### Step 3b: Offer to install the pai-model-viewer plugin to visually confirm the setup
+
+Ask the user: "Would you like me to install the PAI model viewer plugin? It opens a side pane showing the full module tree color-coded by role (teal = perforated, gray = tracked, amber = plain) so you can visually confirm the configuration before the first training run."
+
+If they say yes, install it yourself:
+
+```bash
+claude plugin install pai-model-viewer --marketplace PerforatedAI/PerforatedAI
+```
+
+Then run `/pai-model-viewer` to open the pane and confirm the configuration looks correct.
+
 
 Based on the analyzed model type, add the appropriate configuration **before** model initialization in their script:
 
@@ -948,19 +960,19 @@ Tell them: "Configuration complete! Now let's verify the integration works."
 
 ### Step 9: Verify Dendrite Integration
 
-Tell them:
+Run the training script yourself in the background and stream output until the success message appears or an error occurs:
 
-**"Now run your training script. PAI will automatically test dendrite integration for 7 epochs."**
+```bash
+<python> <training_script> 2>&1 | tee /tmp/pai_train.log
+```
 
-**"Look for this success message from tracker_perforatedai:**
+**Look for this success message from tracker_perforatedai:**
 ```
 Successfully added 3 dendrites with GPA.pc.set_testing_dendrite_capacity(True) (default).
 You may now set that to False and run a real experiment.
 ```
 
-This message will appear automatically after 7 epochs if everything is working correctly."
-
-**Wait for the user to run the script and report back. Do not run it yourself.**
+This message will appear automatically after 7 epochs if everything is working correctly. If the script errors before that, diagnose and fix the issue, then re-run.
 
 **Once they see this success message:**
 
@@ -980,10 +992,10 @@ Make this change in their script and tell them: "You can now run full training. 
 
 **If the success message does NOT appear:**
 
-This means errors occurred during the test. Tell them: "The test didn't complete successfully. Let's debug the issue."
+This means errors occurred during the test. Tell the user: "The test didn't complete successfully. Let's debug the issue."
 
 Switch to debugging mode:
-- Check error messages in the console output
+- Review the error messages from the terminal output
 - Review the configuration (dimensions, module names, input shapes)
 - Reference the [Debugging](#debugging-common-issues) section below for common issues
 - Check the debugging documentation in [api/debugging.md](https://github.com/PerforatedAI/PerforatedAI/blob/main/api/debugging.md)
@@ -1004,29 +1016,11 @@ When the user says **"Debug my perforated model"**, help them debug or optimize 
 
 ---
 
-**🚨 CRITICAL RULE: DO NOT RUN THE USER'S TRAINING SCRIPT 🚨**
-
-**You are FORBIDDEN from:**
-- Executing their training script (do not use run_in_terminal on training scripts)
-- Running any Python scripts that train models
-- Executing their code to "test" or "check for errors"
-
-**You are ONLY allowed to:**
-- Read their code files
-- Analyze their code
-- Make edits to their code
-- Instruct the user to run commands in their terminal
-- Ask them to run the script and provide output/errors
-
-**If you need to see errors:** INSTRUCT THE USER TO RUN THE SCRIPT and ask them to copy-paste the error to you.
-
----
-
 **Step 1: Get their training script and the issue**
 
 Ask: "What's the path to your training script, and what issue are you experiencing? If you're getting a crash or error, please copy-paste the full error message/traceback."
 
-**Wait for their response. Do NOT run their script to find the issue yourself.**
+**Wait for their response.**
 
 Read the script and analyze the current PAI setup.
 
@@ -1063,7 +1057,6 @@ Check if `set_testing_dendrite_capacity` is currently set to `False` in their sc
 
 **If the user hasn't provided the error/issue yet**, ask: "What specific issue are you experiencing? If you're getting a crash or error, please copy-paste the full error message/traceback."
 
-**🚨 DO NOT run their script to find the error yourself. Wait for them to provide it. 🚨**
 
 Once you have the error/issue description, analyze it:
 
