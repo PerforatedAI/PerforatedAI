@@ -170,7 +170,7 @@ def main():
     GPA.pc.set_testing_dendrite_capacity(False)
 
     model = Net(args.width)
-    model = UPA.perforate_model(model, config_file="pai_config.json")
+    model = UPA.perforate_model(model)
 
     model = model.to(device)
     

@@ -300,8 +300,8 @@ Do this yourself — do not ask the user to run their training script:
 
 1. Read their training script, identify the model class and constructor arguments
 2. Write `/tmp/pai_configure.py` that sets `os.environ["PAI_CONFIG_MODE"] = "1"`, instantiates the model, calls `UPA.export_model_structure(model)` to write `pai_model_structure.json`, then calls `CPA.set_perforation_targets(model)` directly (not `perforate_model`)
-3. Launch it: if `$TMUX` is set, run `tmux new-window "python /tmp/pai_configure.py"` and tell the user **"The config menu is open in a new tmux window."**; if `$TMUX` is not set but `$DISPLAY` is available, open a gnome-terminal and tell the user **"A new terminal window should have appeared on your desktop with the config menu."**; otherwise tell the user to open a new terminal and run `/tmp/pai_configure.py` manually
-4. Tell the user: "Use `p`/`t` to mark modules, press `s` → **Save config and exit** when done. Come back here once it closes."
+3. Launch it: if `$TMUX` is set, run `tmux new-window "python /tmp/pai_configure.py"` and tell the user **"The config menu is open in a new tmux window.  Switch to that window for next steps."**; if `$TMUX` is not set but `$DISPLAY` is available, open a gnome-terminal and tell the user **"A new terminal window should have appeared on your desktop with the config menu. Switch to that window for next steps."**; otherwise tell the user to open a new terminal and run `/tmp/pai_configure.py` manually
+4. Tell the user: "Use `p`/`t` to mark modules, press `s` → **Save config and exit** when done, and `?` for additional settings and instructions. Come back here once it closes."
 5. After they confirm the config saved, add `config_file="pai_config.json"` to their `perforate_model()` call as the only change to their script
 
 #### Step 3b: Offer to install the pai-model-viewer plugin to visually confirm the setup
