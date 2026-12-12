@@ -908,9 +908,15 @@ def fuse_pair(head_entry, norm_entry, entries, resolved):
     return f"fused {head_id} (head) with {norm_id} (norm); head is perforated"
 
 
-def _is_norm_type(type_name):
-    """True for BatchNorm*, LayerNorm, GroupNorm, InstanceNorm*, SyncBatchNorm, etc."""
-    return "norm" in type_name.lower()
+def _is_norm_type(module):
+    """True for norm layers: precise isinstance for torch.nn builtins, name heuristic for custom."""
+    from torch.nn.modules.batchnorm import _NormBase
+    _OFFICIAL_PYTORCH_PKGS = ("torch.", "torchvision.", "torchaudio.", "torchtext.")
+    cls = type(module)
+    if any(cls.__module__.startswith(p) for p in _OFFICIAL_PYTORCH_PKGS):
+        return isinstance(module, (_NormBase, torch.nn.LayerNorm, torch.nn.GroupNorm))
+    else:
+        return "norm" in cls.__name__.lower()
 
 
 _NORM_DIRECT_WARNING = (
@@ -1542,9 +1548,9 @@ def make_target_marker(entry, record, entries=None, resolved=None):
     block_display = make_block(mode)
     if fuse_role == "head":
         return color_text("↓", COLOR_ACCENT) + f" {block_display} ", "↓ ██ "
-    norm_direct = _is_norm_type(entry["type_name"]) and record["source"] != "inherited"
+    norm_direct = _is_norm_type(entry["module"]) and record["source"] != "inherited"
     if norm_direct:
-        block_display = color_text_on_bg("⚠⚠", "000000", get_color_hex_for_mode(mode))
+        block_display = color_text_on_bg("⚠", "000000", get_color_hex_for_mode(mode)) + color_text_on_bg("⚠", "000000", COLOR_ATTENTION)
     block_plain = "⚠█" if norm_direct else "██"
     if record["source"] == "inherited":
         return f"↳ {block_display} ", "↳ ██ "
@@ -2099,7 +2105,7 @@ def render_legend_overlay():
         f"   ▤ {perf}     set by a block rule — the same path in every instance of a block",
         f"   ↳ {perf}     inherited from an ancestor; applies to the whole subtree",
         f"   ! {att}     has parameters but no mode — needs attention",
-        f"   * {color_text_on_bg('⚠⚠', '000000', COLOR_PERFORATE)}     norm targeted directly — consider fusing (f) or targeting via parent",
+        f"   * {color_text_on_bg('⚠', '000000', COLOR_PERFORATE)}{color_text_on_bg('⚠', '000000', COLOR_ATTENTION)}     norm targeted directly — consider fusing (f) or targeting via parent",
         "   ↓ ██      fused head: runs first, perforated as the combined block",
         "   ↑         fused norm: runs second inside the head's block, needs no mode",
         "   " + dim("∅") + "         not trainable (no parameter requires grad) —",
@@ -2881,7 +2887,7 @@ def _set_perforation_targets_interactive(model):
                         set_module_id_mode(
                             entry["id"], "perforated" if key == "p" else "tracked"
                         )
-                        if _is_norm_type(entry["type_name"]):
+                        if _is_norm_type(entry["module"]):
                             status_message = _NORM_DIRECT_WARNING
                 elif key == "P" and not entry["trainable"]:
                     status_message = (
@@ -2903,7 +2909,7 @@ def _set_perforation_targets_interactive(model):
                         set_module_name_mode(
                             entry["type_name"], "perforated" if key == "P" else "tracked", entries
                         )
-                        if _is_norm_type(entry["type_name"]):
+                        if _is_norm_type(entry["module"]):
                             status_message = _NORM_DIRECT_WARNING
                 elif key == "f":
                     if entry["id"] in get_fused_pair_map():
