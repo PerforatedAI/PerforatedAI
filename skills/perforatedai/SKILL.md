@@ -349,7 +349,25 @@ If they say yes, install it yourself:
 claude plugin install pai-model-viewer --marketplace PerforatedAI/PerforatedAI
 ```
 
-Then immediately invoke it using the Skill tool with skill name `pai-model-viewer`, passing the training script path and the config file path (`<save_name>/<save_name>_config.json`) so it can display the module tree. Tell the user to review the color-coded tree (teal = perforated, gray = tracked, amber = plain) and confirm it matches their intended configuration before proceeding.
+The marketplace manifest lives at `.claude-plugin/marketplace.json` in the PerforatedAI repo root — do not create a new one.
+
+Then point the plugin at the config file using `claude plugin configure`:
+
+```bash
+echo '{"configPath": "<save_name>/<save_name>_config.json"}' | claude plugin configure pai-model-viewer@perforatedai --values-stdin
+```
+
+After running that, tell the user:
+
+> "The plugin is installed, but it only loads at session start. Please restart Claude now:
+> 1. Kill this Claude session
+> 2. Run `claude --continue` to resume exactly where we left off
+> 3. Once back, tell me you're back so I can open the visualizer and confirm the config loaded correctly
+> 4. Then confirm the module tree looks correct and we'll continue"
+
+**→ STOP. Wait for the user to say they're back after restarting.**
+
+When they return, run `/pai-model-viewer` yourself, then tell the user what the pane shows (which modules are perforated/tracked/plain) and ask them to confirm it matches their intent.
 
 **→ STOP. Wait for the user to confirm the configuration looks correct before reading further.**
 
