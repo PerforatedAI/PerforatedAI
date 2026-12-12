@@ -367,7 +367,7 @@ After running that, tell the user:
 
 **→ STOP. Wait for the user to say they're back after restarting.**
 
-When they return, run `/pai-model-viewer` yourself, then tell the user what the pane shows (which modules are perforated/tracked/plain) and ask them to confirm it matches their intent.
+When they return, ask the user to type `/pai-model-viewer` directly in the Claude Code prompt — this is a slash command that must be entered by the user; running it via Bash (e.g. `claude /pai-model-viewer`) opens a separate subprocess and will NOT show the pane in the current session. Once they've run it, tell them what the pane should show (which modules are perforated/tracked/plain, based on the config file) and ask them to confirm it matches their intent.
 
 **→ STOP. Wait for the user to confirm the configuration looks correct before reading further.**
 
