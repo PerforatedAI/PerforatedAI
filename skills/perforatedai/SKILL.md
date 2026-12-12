@@ -318,7 +318,7 @@ Do this yourself:
 
 1. **Find the right Python interpreter.** Try `which python3` first. If `import perforatedai` or `import matplotlib` fails, search for a working one: check conda/venv environments (`conda env list`, `ls ~/miniconda3/envs/*/bin/python3`, `ls ~/anaconda3/envs/*/bin/python3`), then try each until one imports both `perforatedai` and `matplotlib` without errors. Use that interpreter for all remaining steps.
 
-2. **Write `/tmp/pai_configure.py`** that sets `os.environ["PAI_CONFIG_MODE"] = "1"`, instantiates the model with the same constructor args as the training script, calls `UPA.export_model_structure(model)`, then calls `CPA.set_perforation_targets(model)`. Always use `from perforatedai import configure_perforatedai as CPA` and `from perforatedai import utils_perforatedai as UPA` — never import `configure_perforatedai` as a top-level module.
+2. **Write `/tmp/pai_configure.py`** that sets `os.environ["PAI_CONFIG_MODE"] = "1"`, instantiates the model with the same constructor args as the training script, calls `UPA.export_model_structure(model)`, then calls `CPA.set_perforation_targets(model)`. Always use `from perforatedai import configure_perforatedai as CPA` and `from perforatedai import utils_perforatedai as UPA` — never import `configure_perforatedai` as a top-level module. **Before calling `CPA.set_perforation_targets`, call `GPA.pc.set_save_name("<save_name>")` using the same `save_name` you will pass to `perforate_model()` in the training script.** This ensures the TUI writes its config to `<save_name>/<save_name>_config.json`, which is the path you will reference in Step 7.
 
 3. **Test the script first.** Run `<python> /tmp/pai_configure.py 2>&1` without a terminal. It will print a warning about no interactive terminal and exit — that is expected. Fix any import or dependency errors before proceeding. Do not move on until the script exits cleanly (warning only, no traceback).
 
@@ -335,7 +335,7 @@ Do this yourself:
 6. **Once confirmed open**, tell the user: "Use `p`/`t` to mark modules, press `s` → **Save config and exit** when done, and `?` for additional settings and instructions. Come back here once it closes.
    > **Why:** Claude has not been trained on dendrites, and this skill does not have a perfect template for every model architecture. Human intuition with our config menu is almost always better for this initial step — you can see the full module tree, understand what each layer does in context, and make an informed call. We've seen module choices made by hand with the menu outperform generic templates consistently. As an initial reccomendation, perforate only modules closer to the output of the network to get started.  Additionally, track all other modules and follow the reccomendations provided within the configuraiton menu."
 
-7. **After they confirm the config saved**, add `config_file="pai_config.json"` to their `perforate_model()` call as the only change to their script.
+7. **After they confirm the config saved**, add `config_file="<save_name>/<save_name>_config.json"` to their `perforate_model()` call as the only change to their script, where `<save_name>` is the value passed to `GPA.pc.set_save_name()` in the configure script (and the same value used in `perforate_model()`'s `save_name=` argument).
 
 #### Step 3b: Offer to install the pai-model-viewer plugin to visually confirm the setup
 
