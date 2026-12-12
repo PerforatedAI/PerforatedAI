@@ -55,16 +55,24 @@ Proceed with Step 1 below.
 
 ### Prerequisites: Install PerforatedAI Packages
 
-Before doing anything else, the user must install the two required pip packages. These are not bundled with the skill — the user must install them in their Python environment.
+Before doing anything else, install `perforatedai`. A second optional package, `perforatedbp`, is also available but **requires a license**.
 
-**Instruct the user to run this command in their terminal:**
+**Ask the user:**
 
-```bash
-pip install perforatedai perforatedbp
-```
+> "To get started, you'll need to install the core `perforatedai` package:
+>
+> ```bash
+> pip install perforatedai
+> ```
+>
+> There is also an optional `perforatedbp` package that enables **Perforated Backpropagation™** — an optimized training algorithm that can produce larger accuracy, compression, and data-efficiency gains. It is **not open-source** and requires a separate license, which you can request for free at https://www.perforatedai.com/contact.
+>
+> Would you like to install only `perforatedai` (open-source, works standalone), or both `perforatedai` and `perforatedbp`?"
 
-- **`perforatedai`** — core dendrite library (`globals_perforatedai`, `utils_perforatedai`, etc.)
-- **`perforatedbp`** — Perforated Backpropagation extension (required for dendrite scoring)
+**Wait for their answer, then:**
+
+- **If open-source only:** Run `pip install perforatedai` and confirm it completed without errors.
+- **If both:** run `pip install perforatedai perforatedbp` and confirm both completed without errors.
 
 Ask them to confirm the install completed without errors before continuing.
 
@@ -294,26 +302,31 @@ These are the same for all model types. Make the change in their file.
 
 ### Step 3: Configure PAI Settings
 
-> **🛑 CRITICAL — READ THIS BEFORE DOING ANYTHING IN THIS STEP**
+⛔ **STOP. DO NOT WRITE ANY CODE YET. DO NOT CHOOSE MODULES. DO NOT PROCEED PAST THIS BOX WITHOUT COMPLETING IT.**
+
+You MUST ask the user the following question before writing a single line of configuration code. This is not optional. Skipping this question and proceeding to hardcode module names is a failure condition.
+
+**Say this to the user, word for word:**
+
+> "Before we hardcode any module selection, we strongly recommend you make that choice yourself using our interactive visual configuration menu.
 >
-> **At this stage, STRONGLY recommend to the user that they select which modules to perforate themselves using the interactive configuration menu — do NOT just pick modules for them and move on.**
+> **Why:** Claude has not been trained on dendrites, and this skill does not have a perfect template for every model architecture. Human intuition with our config menu is almost always better for this initial step — you can see the full module tree, understand what each layer does in context, and make an informed call. We've seen module choices made by hand with the menu outperform generic templates consistently.
 >
-> Tell them, word for word:
+> **How to do it:**
+> 1. We'll add the basic PAI integration code now (imports, `perforate_model`, optimizer, training loop), but we'll leave `configuration_confirmed` **unset** so the menu appears automatically.
+> 2. Run your training script. The interactive config menu will open in your terminal.
+> 3. In the **Targets** panel, explore your model tree and use `p` / `t` to mark modules as perforate / track. Press `h` for a full symbol legend, `?` for the key reference.
+> 4. Press `s` to save your choices and kick off training.
+> 5. Come back here once you have an initial config file — we can help you debug, tune settings, or interpret results.
 >
-> > "Before we hardcode any module selection, we strongly recommend you make that choice yourself using our interactive visual configuration menu.
-> >
-> > **Why:** Claude has not been trained on dendrites, and this skill does not have a perfect template for every model architecture. Human intuition with our config menu is almost always better for this initial step — you can see the full module tree, understand what each layer does in context, and make an informed call. We've seen module choices made by hand with the menu outperform generic templates consistently.
-> >
-> > **How to do it:**
-> > 1. We'll add the basic PAI integration code now (imports, `perforate_model`, optimizer, training loop), but we'll leave `configuration_confirmed` **unset** so the menu appears automatically.
-> > 2. Run your training script. The interactive config menu will open in your terminal.
-> > 3. In the **Targets** panel, explore your model tree and use `p` / `t` to mark modules as perforate / track. Press `h` for a full symbol legend, `?` for the key reference.
-> > 4. Press `s` to save your choices and kick off training.
-> > 5. Come back here once you have an initial config file — we can help you debug, tune settings, or interpret results.
-> >
-> > If you'd rather have us make an initial guess to start from, just say so and we'll give you a template — but we strongly recommend doing this step yourself first."
->
-> **Wait for their response before continuing.** If they confirm they want to use the config menu themselves, skip the architecture-specific template blocks below and proceed directly to Step 4 — just add the `perforate_model` call without any `set_module_names_to_perforate` lines (the menu will handle that). Only use the templates below if the user explicitly asks Claude to choose.
+> If you'd rather have us make an initial guess to start from, just say so and we'll give you a template — but we strongly recommend doing this step yourself first."
+
+**Wait for their answer before doing anything else.**
+
+- **If they want to use the config menu:** proceed directly to Step 4. Do NOT add any `set_module_names_to_perforate` or `set_output_dimensions` lines — the menu handles that. Only add `set_testing_dendrite_capacity(True)`.
+- **If they explicitly ask you to choose for them:** only then continue with the architecture-specific templates below.
+
+⛔ **YOU MAY NOT PROCEED PAST THIS POINT WITHOUT HAVING ASKED THE QUESTION AND RECEIVED AN ANSWER.**
 
 Based on the analyzed model type, add the appropriate configuration **before** model initialization in their script:
 
@@ -761,9 +774,9 @@ Tell them: "I've modified your training loop to allow PAI to control when traini
 **After making all the code changes:** Tell them:
 > "I've integrated PerforatedAI into your training script. Note: I set `set_testing_dendrite_capacity(True)` which is a debugging flag that helps verify dendrites are being added correctly. We'll change this to `False` for full training after confirming everything works."
 
-### Step 8: Optional Configuration Tuning
+### Step 8: Configuration Tuning
 
-Before running the first experiment, check with them about optional configurations that can improve results and analysis:
+**This step is required — do not skip it.** Ask the user each of the following questions before proceeding to Step 9. Each sub-configuration has an individual choice the user must make; "optional" refers only to whether each individual feature gets enabled, not whether the questions get asked.
 
 #### 7.0 Switch Mode
 
