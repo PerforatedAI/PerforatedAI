@@ -349,7 +349,9 @@ If they say yes, install it yourself:
 claude plugin install pai-model-viewer --marketplace PerforatedAI/PerforatedAI
 ```
 
-Then run `/pai-model-viewer` to open the pane and confirm the configuration looks correct.
+Then immediately invoke it using the Skill tool with skill name `pai-model-viewer`, passing the training script path and the config file path (`<save_name>/<save_name>_config.json`) so it can display the module tree. Tell the user to review the color-coded tree (teal = perforated, gray = tracked, amber = plain) and confirm it matches their intended configuration before proceeding.
+
+**→ STOP. Wait for the user to confirm the configuration looks correct before reading further.**
 
 
 Based on the analyzed model type, add the appropriate configuration **before** model initialization in their script:
