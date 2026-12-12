@@ -5,7 +5,7 @@ Guide for AI agents working **on the PerforatedAI repo itself**. To add Perforat
 ## Orientation
 
 - PyTorch library that adds artificial _dendrites_ to networks. Published pip package: `perforatedai`. Library source is in `perforatedai/` (`globals_perforatedai` → `GPA`, `utils_perforatedai` → `UPA`, plus `tracker_`/`modules_`/`network_`). Integration docs are in `api/`.
-- The patented **Perforated Backpropagation™** algorithm lives in a separate `perforatedbp` package that is **not in this repo**; the `perforated_backpropagation` flag defaults to `False`. Do not add, stub, or reference `perforatedbp` internals here.
+- The **Perforated Backpropagation** algorithm lives in a separate `perforatedbp` package that is **not in this repo**; the `perforated_backpropagation` flag defaults to `False`. Do not add, stub, or reference `perforatedbp` internals here.
 
 ## Setup & checks
 
