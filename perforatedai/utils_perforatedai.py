@@ -3052,6 +3052,59 @@ def set_gpa_config(config):
     return set_count
 
 
+def export_model_structure(model, output_path="pai_model_structure.json"):
+    """Write model structure JSON for the Claude Code PAI Config plugin.
+
+    Call this once before training to generate the file the plugin reads:
+
+        from perforatedai import utils_perforatedai as UPA
+        UPA.export_model_structure(model)
+
+    Then open the PAI Config pane in Claude Code (/pai-config), select which
+    modules to perforate or track, and click Write Config.  The plugin writes
+    ``pai_config.json``; pass that file to perforate_model:
+
+        UPA.perforate_model(model, optimizer, config_file="pai_config.json")
+
+    Parameters
+    ----------
+    model : torch.nn.Module
+        The model whose structure should be exported.
+    output_path : str, optional
+        Destination JSON path.  Defaults to ``pai_model_structure.json`` in
+        the current working directory.
+
+    Returns
+    -------
+    str
+        The path the file was written to.
+    """
+    import json
+    from perforatedai.configure_perforatedai import get_module_entries
+
+    entries = get_module_entries(model)
+    serializable = [
+        {
+            "id": e["id"],
+            "name": e["name"],
+            "type_name": e["type_name"],
+            "depth": e["depth"],
+            "has_children": e["has_children"],
+            "trainable": e["trainable"],
+            "direct_param_count": e["direct_param_count"],
+            "tree_param_count": e["tree_param_count"],
+            "is_replaced_root": e["is_replaced_root"],
+            "in_replaced": e["in_replaced"],
+            "replaced_root": e["replaced_root"],
+        }
+        for e in entries
+    ]
+    with open(output_path, "w") as f:
+        json.dump({"modules": serializable}, f, indent=2)
+    print(f"PAI model structure written to {output_path} ({len(serializable)} modules)")
+    return output_path
+
+
 try:
     from huggingface_hub import PyTorchModelHubMixin, hf_hub_download, HfApi
 

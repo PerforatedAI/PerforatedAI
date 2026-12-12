@@ -2009,6 +2009,16 @@ def render_save_overlay(entries, resolved, save_selected_index, config_target_pa
             "Keep editing",
             f"Start anyway — I know these {len(unset)} have no mode",
         ]
+    elif os.environ.get("PAI_CONFIG_MODE"):
+        lines.append(dim("  Save this configuration to a file:"))
+        lines.append("")
+        options = [
+            (
+                "Save config and exit",
+                f"write it to {config_target_path}",
+            ),
+            ("Keep editing", ""),
+        ]
     else:
         lines.append(dim("  Start training with this configuration:"))
         lines.append("")
@@ -2658,7 +2668,8 @@ def _set_perforation_targets_interactive(model):
 
             if overlay == "save":
                 unset = unset_module_entries(entries, resolved)
-                option_count = 2 if unset else 3
+                claude_mode = bool(os.environ.get("PAI_CONFIG_MODE"))
+                option_count = 2 if (unset or claude_mode) else 3
                 if is_up_key(key):
                     save_selected_index = _move(save_selected_index, -1, option_count)
                 elif is_down_key(key):
@@ -2671,6 +2682,13 @@ def _set_perforation_targets_interactive(model):
                             overlay = None
                         else:
                             finalize_save(0)
+                            GPA.pc.set_configuration_confirmed(True)
+                            break
+                    elif claude_mode:
+                        if save_selected_index == 1:
+                            overlay = None
+                        else:
+                            finalize_save(1)
                             GPA.pc.set_configuration_confirmed(True)
                             break
                     else:

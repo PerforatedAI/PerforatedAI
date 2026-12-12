@@ -294,6 +294,30 @@ These are the same for all model types. Make the change in their file.
 
 ### Step 3: Configure PAI Settings
 
+#### Step 3a: Launch the interactive TUI to configure module targets
+
+Do this yourself — do not ask the user to run their training script:
+
+1. Read their training script, identify the model class and constructor arguments
+2. Write `/tmp/pai_configure.py` that sets `os.environ["PAI_CONFIG_MODE"] = "1"`, instantiates the model, calls `UPA.export_model_structure(model)` to write `pai_model_structure.json`, then calls `CPA.set_perforation_targets(model)` directly (not `perforate_model`)
+3. Launch it: if `$TMUX` is set, run `tmux new-window "python /tmp/pai_configure.py"` and tell the user **"The config menu is open in a new tmux window."**; if `$TMUX` is not set but `$DISPLAY` is available, open a gnome-terminal and tell the user **"A new terminal window should have appeared on your desktop with the config menu."**; otherwise tell the user to open a new terminal and run `/tmp/pai_configure.py` manually
+4. Tell the user: "Use `p`/`t` to mark modules, press `s` → **Save config and exit** when done. Come back here once it closes."
+5. After they confirm the config saved, add `config_file="pai_config.json"` to their `perforate_model()` call as the only change to their script
+
+#### Step 3b: Offer to install the pai-model-viewer plugin to visually confirm the setup
+
+Ask the user: "Would you like me to install the PAI model viewer plugin? It opens a side pane showing the full module tree color-coded by role (teal = perforated, gray = tracked, amber = plain) so you can visually confirm the configuration before the first training run."
+
+If they say yes, install it yourself:
+
+```bash
+claude plugin install pai-model-viewer --marketplace PerforatedAI/PerforatedAI
+```
+
+Then run `/pai-model-viewer` to open the pane and confirm the configuration looks correct.
+
+---
+
 > **🛑 CRITICAL — READ THIS BEFORE DOING ANYTHING IN THIS STEP**
 >
 > **At this stage, STRONGLY recommend to the user that they select which modules to perforate themselves using the interactive configuration menu — do NOT just pick modules for them and move on.**

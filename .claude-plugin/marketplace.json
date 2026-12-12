@@ -1,0 +1,9 @@
+{
+  "name": "PerforatedAI",
+  "mods": [
+    {
+      "name": "pai-model-viewer",
+      "source": "./plugins/pai-model-viewer"
+    }
+  ]
+}

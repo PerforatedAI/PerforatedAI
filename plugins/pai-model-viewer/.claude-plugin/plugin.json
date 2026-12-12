@@ -1,0 +1,7 @@
+{
+  "name": "pai-model-viewer",
+  "version": "0.1.0",
+  "description": "Live PAI model tree — shows modules color-coded by PAI role after configuring with perforate_model",
+  "author": { "name": "PerforatedAI" },
+  "types": "./types/index.d.ts"
+}

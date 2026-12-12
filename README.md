@@ -87,6 +87,16 @@ npx skills add PerforatedAI/PerforatedAI -a claude-code -s '*'   # agent options
  
 Your agent then analyzes your model, adds the ~10 lines of integration, and helps you debug and analyze results. See **[skills/README.md][agent-skills]** for the full skill list, manual-install steps, and trigger phrases.
 
+### Claude Code Plugin (PAI Model Viewer)
+
+Claude Code users can also install the **pai-model-viewer** plugin, which adds a live model-tree pane that shows each module color-coded by its PAI role (teal = perforated, gray = tracked, amber = plain) and auto-updates whenever `pai_config.json` changes:
+
+```
+/plugin install pai-model-viewer --marketplace PerforatedAI/PerforatedAI
+```
+
+After installing, run `/pai-model-viewer` in Claude Code to open the pane, or just tell Claude _"configure &lt;your script&gt;"_ and it launches the interactive TUI, writes `pai_config.json`, and the pane refreshes automatically.
+
 ## 💡 Examples
 
 PAI works with many popular architectures and frameworks:
