@@ -979,9 +979,9 @@ Switch to debugging mode:
 
 ### Follow-up Support
 
-After the initial setup and verification, full training can now be run.
+After the initial setup and verification, full training can now be run.  Ask the user if they would like to run it or have you kick it off.
 
-**When your training is complete:**
+**When training is complete:**
 - Say **"Analyze my perforated results"** to review outputs and get optimization recommendations (uses perforatedai-analyze skill)
 - Say **"Debug my perforated model"** if you encounter issues during training
 
