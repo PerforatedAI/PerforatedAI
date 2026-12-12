@@ -1130,6 +1130,7 @@ Ask: "Are you loading this model for:
 2. **Fine-tuning** (standard PyTorch training with frozen dendrites)
 3. **Continued dendrite training** (resume PAI training with more dendrite additions)
 4. **Transfer learning** (retrain for new task with dendrite additions)
+5. **Start dendrite training from a fine-tuned non-PAI model** (skip the n phase and add dendrites immediately)
 
 Options 3 and 4 require different loading functions - see [api/customization.md Section 7](https://github.com/PerforatedAI/PerforatedAI/blob/main/api/customization.md#7-loading)."
 
@@ -1137,6 +1138,33 @@ Options 3 and 4 require different loading functions - see [api/customization.md 
 
 **If they choose option 3 or 4**, tell them:
 > "For continued dendrite training or transfer learning, you need `UPA.load_system()` or `UPA.load_pretrained_model()` instead. See the Loading section in [api/customization.md](https://github.com/PerforatedAI/PerforatedAI/blob/main/api/customization.md#7-loading) for details. I can help you implement that if needed."
+
+**If they choose option 5** (start dendrite training from a fine-tuned non-PAI model, skipping the n phase):
+
+The standard PAI flow starts in n mode and waits for the score to plateau before adding dendrites. If the model is already fine-tuned, that n phase is unnecessary — dendrites can be added immediately. Two helper functions exist for this:
+
+- **`UPA.initialize_dendrites(model, sample_input, num_dendrites=1)`** — adds `num_dendrites` full dendrite candidates to every perforated module and returns to n mode (complete n→p→n cycles). Use this when you want dendrites already present but want to train in n mode first.
+- **`UPA.start_p_mode(model, sample_input)`** — adds one dendrite candidate and immediately starts in p mode (one n→p cycle, no n→p→n). Use this when you want to skip the n phase entirely and begin dendrite training right away. `num_dendrites_added` stays at 0 since no dendrite has been committed yet.
+
+Both functions require one forward+backward pass to initialize dendrite array sizes — pass a single sample batch as `sample_input`. Call them **after** loading your fine-tuned weights and calling `UPA.perforate_model()`, and **before** creating the optimizer.
+
+```python
+# Load your fine-tuned weights first, then perforate, then initialize dendrites:
+model = load_your_pretrained_weights(model)
+model = UPA.perforate_model(model, ...)
+
+# Option A: add 1 dendrite and stay in n mode
+model = UPA.initialize_dendrites(model, sample_batch)
+
+# Option B: add 1 dendrite candidate and immediately start in p mode
+model = UPA.start_p_mode(model, sample_batch)
+
+# Then create optimizer as normal
+optimizer, lr_scheduler = create_optimizer_and_scheduler(model, args, ...)
+```
+
+For simple GD dendrites (using only the `perforatedai` library): use `initialize_dendrites` with `num_dendrites=1` (2 cycles, ends in n mode).
+For Perforated Backpropagation dendrites (using the `perforatedbp` library): use `start_p_mode` (1 cycle, ends in p mode) since PB training begins immediately in p.
 
 ---
 

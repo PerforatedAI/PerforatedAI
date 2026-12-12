@@ -2335,6 +2335,73 @@ def simulate_cycles(module, num_cycles, doing_pai):
     GPA.pc.set_checked_skipped_modules(check_skipped)
 
 
+def initialize_dendrites(model, sample_input, num_dendrites=1):
+    """Add dendrites to every perforated module now, before any training.
+
+    sample_input is run forward and backward once, with no optimizer step, so
+    filter_backward records each perforated module's output shape. Then
+    simulate_cycles adds the dendrites (each n -> p -> n cycle adds one). New
+    dendrites start with zero output weights, so the model's outputs do not
+    change until they are trained.
+
+    Parameters
+    ----------
+    model : nn.Module
+        A model that has already been through perforate_model.
+    sample_input : torch.Tensor
+        One batch of inputs. model(sample_input) must return a tensor.
+    num_dendrites : int or float, optional
+        How many dendrites to add to each perforated module, by default 1.
+        Pass 0.5 to add one dendrite candidate and start in p mode (one cycle:
+        n->p) rather than completing the full n->p->n cycle. In that case
+        num_dendrites_added is left at 0 since no dendrite has been committed.
+
+    Returns
+    -------
+    nn.Module
+        The same model with dendrites added.
+
+    """
+    was_training = model.training
+    # Eval mode keeps the sample batch out of BatchNorm running statistics
+    model.eval()
+    model(sample_input.to(next(model.parameters()).device)).sum().backward()
+    model.zero_grad()
+    model.train(was_training)
+    num_cycles = int(2 * num_dendrites)
+    for module in get_pai_modules(model, 0):
+        simulate_cycles(module, num_cycles, doing_pai=True)
+    # simulate_cycles only changes the modules, so keep the tracker's counts in step
+    GPA.pai_tracker.member_vars["num_cycles"] += num_cycles
+    GPA.pai_tracker.member_vars["num_dendrites_added"] += int(num_dendrites)
+    return model
+
+
+
+def start_p_mode(model, sample_input):
+    """Add one dendrite candidate and immediately start in p mode.
+
+    Equivalent to initialize_dendrites(model, sample_input, num_dendrites=0.5).
+    One cycle (n->p) is simulated: dendrite arrays are sized and the candidate
+    is created, but the full n->p->n cycle is not completed so num_dendrites_added
+    stays at 0 and the tracker remains in p mode.
+
+    Parameters
+    ----------
+    model : nn.Module
+        A model that has already been through perforate_model.
+    sample_input : torch.Tensor
+        One batch of inputs. model(sample_input) must return a tensor.
+
+    Returns
+    -------
+    nn.Module
+        The same model with one dendrite candidate added, in p mode.
+
+    """
+    return initialize_dendrites(model, sample_input, num_dendrites=0.5)
+
+
 def count_params(net):
     """Count the number of parameters in the network
 
