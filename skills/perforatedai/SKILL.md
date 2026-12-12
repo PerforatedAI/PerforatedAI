@@ -3,6 +3,8 @@ name: perforatedai
 description: "Expert in PerforatedAI library for adding artificial dendrites to PyTorch neural networks. Triggers: 'Perforate my model' (start interactive setup), 'debug my perforated model' (debug/optimize existing integration), 'load my perforated model for inference' (deploy trained models), 'export my perforated model' (ONNX/TFLite/TorchScript export). Also use when: debugging dendrite training, configuring PAI settings, troubleshooting dendrite issues, working with PAINeuronModule or PAIDendriteModule. For analyzing completed training results, use the perforatedai-analyze skill."
 ---
 
+⛔ **INTERACTIVE SKILL — Auto mode does NOT apply here. Every `Ask:` is a hard gate. Do not write any code, make any choices, or advance to the next step until the user has answered. NEVER substitute your own judgment for a user answer.**
+
 # PerforatedAI Dendrite Network Skill
 
 ## Available Resources
@@ -67,6 +69,8 @@ Before doing anything else, install `perforatedai`. A second optional package, `
 >
 > Would you like to install only `perforatedai` (open-source, works standalone), or both `perforatedai` and `perforatedbp`?"
 
+**→ STOP. Wait for the user's answer before reading further.**
+
 **Wait for their answer, then:**
 
 - **If open-source only:** Run `pip install perforatedai` and confirm it completed without errors.
@@ -79,6 +83,8 @@ Confirm the install completed without errors before continuing.
 #### 1.1 Get Training Script and Analyze Model
 
 **Ask:** "What's the path to your training script?"
+
+**→ STOP. Wait for the user's answer before reading further.**
 
 - If they provide a path: Read the script and analyze it to determine:
   - Model architecture type (CNN, Transformer, ResNet, Custom, etc.)
@@ -134,6 +140,8 @@ Then continue with step 1.2 below — the standard integration steps apply, but 
 
 **Ask:** "What are you optimizing for?"
 
+**→ STOP. Wait for the user's answer before reading further.**
+
 Options:
 - **1 - Accuracy / Loss / Decision Making / Data Efficiency** - Improve model performance metrics.  Also select this if data improved scores on a smaller dataset is your goal.
 - **2 - Parameter Efficiency / Model Size** - Reduce parameters while maintaining performance
@@ -158,7 +166,7 @@ Based on their answer:
     - If they have `--model` or `--arch` argument: "I see your script has a `--model` argument. What model are you currently using?"
     - If they have architecture size parameters (e.g., `--width`, `--depth`, `--num_heads`, `--num_layers`): "I see your script supports configurable architecture. What are your current settings? (e.g., width, depth, number of heads/layers)"
     - If they have both model selection AND size parameters: "I see your script supports different configurations. What model and settings are you currently using? (e.g., model name, width, depth, number of layers/heads)"
-  - Wait for their answer before proceeding
+  - **→ STOP. Wait for the user's answer before reading further.**
   
   **If model is NOT configurable (hardcoded in script):**
   - **Analyze the code** to identify what model they're using
@@ -187,7 +195,7 @@ Based on their answer:
     
     Which would you like to try?"
   
-  - **Wait for their choice before making any changes**
+  - **→ STOP. Wait for the user's answer before reading further.**
   
   - **After they choose**, make the appropriate changes:
     - **If model was configurable via arguments:** Modify their script's default argument or tell them which argument to change
@@ -196,7 +204,7 @@ Based on their answer:
   - **After making changes, tell them:**
     "I've updated your script to use [ChosenModel]. Before we add dendrites, please run a quick training test to confirm it loads correctly and trains without errors. This smaller model will have lower accuracy initially, which is expected. Dendrites will help recover performance."
   
-  - Wait for confirmation before proceeding to Step 2
+  - **→ STOP. Wait for the user's confirmation before proceeding to Step 2.**
   
   **If they're already using the smallest variant within their model family (ResNet18, BERT-small, GPT2-small, etc.):**
   - Tell them: "You're using [CurrentModel], which is the smallest in its family. For maximum efficiency, I recommend switching to a fundamentally more efficient architecture type and adding dendrites.
@@ -210,7 +218,7 @@ Based on their answer:
     
     Would you like to make this switch?"
   
-  - **Wait for their decision before making any changes**
+  - **→ STOP. Wait for the user's answer before reading further.**
   
   - **If they agree**, make the appropriate changes:
     - **If model was configurable via arguments:** Modify their script's default argument or tell them which argument to change
@@ -219,7 +227,7 @@ Based on their answer:
   - **After making changes, tell them:**
     "I've updated your script to use [MoreEfficientArchitecture]. Before we add dendrites, please run a quick training test to confirm it loads correctly and trains without errors. This architecture is designed for efficiency and will have lower accuracy initially. Dendrites will help recover performance."
   
-  - Wait for confirmation before proceeding to Step 2
+  - **→ STOP. Wait for the user's confirmation before proceeding to Step 2.**
   
   **For Custom Models:**
   - **First, check if configuration is via arguments or hardcoded:**
@@ -228,7 +236,7 @@ Based on their answer:
     
   - **If configurable via arguments/config:**
     - **ASK about their current configuration:** "What are your current model settings? For example, how many layers are you using? What are the hidden dimensions or channel counts?"
-    - Wait for their answer
+    - **→ STOP. Wait for the user's answer before reading further.**
     
   - **If hardcoded:**
     - Analyze their model architecture to identify:
@@ -247,7 +255,7 @@ Based on their answer:
   
   - Ask: "Would you like to reduce depth (fewer layers), width (fewer channels/neurons), or both? And what values would you like to use?"
   
-  - **Wait for their decision on what to reduce and to what values**
+  - **→ STOP. Wait for the user's answer before reading further.**
   
   - **After they specify what they want**, implement the changes based on their code structure:
   
@@ -302,6 +310,8 @@ These are the same for all model types. Make the change in their file.
 
 ⛔ **STOP. DO NOT WRITE ANY CODE YET. DO NOT CHOOSE MODULES. DO NOT PROCEED PAST THIS BOX WITHOUT COMPLETING IT.**
 
+**NEVER choose modules yourself or substitute a default config in place of the TUI. If you cannot launch the TUI, tell the user and stop. Do not proceed with module selection of any kind without the user completing the TUI.**
+
 #### Step 3a: Launch the interactive TUI to configure module targets
 
 Do this yourself:
@@ -323,13 +333,15 @@ Do this yourself:
 5. **Confirm the TUI is open.** Once a launch method succeeds, poll: `for i in $(seq 10); do sleep 1; [ -f /tmp/pai_tui_open ] && echo "open" && break; done`. If `open` prints, tell the user: "Config menu confirmed open." If it never appears after 10s, go back to step 4 and try the next terminal emulator.
 
 6. **Once confirmed open**, tell the user: "Use `p`/`t` to mark modules, press `s` → **Save config and exit** when done, and `?` for additional settings and instructions. Come back here once it closes.
-   > **Why:** Claude has not been trained on dendrites, and this skill does not have a perfect template for every model architecture. Human intuition with our config menu is almost always better for this initial step — you can see the full module tree, understand what each layer does in context, and make an informed call. We've seen module choices made by hand with the menu outperform generic templates consistently."
+   > **Why:** Claude has not been trained on dendrites, and this skill does not have a perfect template for every model architecture. Human intuition with our config menu is almost always better for this initial step — you can see the full module tree, understand what each layer does in context, and make an informed call. We've seen module choices made by hand with the menu outperform generic templates consistently. As an initial reccomendation, perforate only modules closer to the output of the network to get started.  Additionally, track all other modules and follow the reccomendations provided within the configuraiton menu."
 
 7. **After they confirm the config saved**, add `config_file="pai_config.json"` to their `perforate_model()` call as the only change to their script.
 
 #### Step 3b: Offer to install the pai-model-viewer plugin to visually confirm the setup
 
 Ask the user: "Would you like me to install the PAI model viewer plugin? It opens a side pane showing the full module tree color-coded by role (teal = perforated, gray = tracked, amber = plain) so you can visually confirm the configuration before the first training run."
+
+**→ STOP. Wait for the user's answer before reading further.**
 
 If they say yes, install it yourself:
 
@@ -788,13 +800,15 @@ Tell them: "I've modified your training loop to allow PAI to control when traini
 
 ### Step 8: Configuration Tuning
 
-**This step is required — do not skip it.** Ask the user each of the following questions before proceeding to Step 9. Each sub-configuration has an individual choice the user must make; "optional" refers only to whether each individual feature gets enabled, not whether the questions get asked.
+⛔ **This step is required — do not skip it. Do NOT proceed to Step 9 until you have asked every sub-question below and received an answer from the user. Auto mode does NOT apply here.**
 
 #### 7.0 Switch Mode
 
 By default PAI uses history-based switching — it adds a dendrite when validation score stops improving. Ask if they want predictable/fixed-interval switching instead:
 
-Ask: "Would you like to use fixed switch mode, where PAI switches between main and dendrite training on a fixed epoch schedule rather than waiting for plateau detection? This makes total training time more predictable."
+Ask: "Would you like to use non-default fixed-switch-mode, where PAI switches between main and dendrite training on a fixed epoch schedule rather than waiting for plateau detection? This makes total training time more predictable and shorter but often results in lower scores."
+
+**→ STOP. Wait for the user's answer before reading further.**
 
 If yes, add these lines to the PAI configuration block (before `perforate_model`):
 
@@ -829,9 +843,13 @@ Ask: "I see you have a test set that's normally evaluated at the end. Would you 
 1. Training score tracking every epoch (helps detect overfitting)
 2. Test score tracking every epoch (lets you see test scores for EVERY architecture/dendrite count in `_best_arch_scores.csv`, not just your final architecture)"
 
+**→ STOP. Wait for the user's answer before reading further.**
+
 **If they DON'T have a test set (only train/val):**
 
 Ask: "Would you like me to add training score tracking every epoch? This helps me make better optimization recommendations by comparing training vs validation trends (e.g., detecting overfitting)."
+
+**→ STOP. Wait for the user's answer before reading further.**
 
 **If yes, modify their training loop:**
 
@@ -912,47 +930,6 @@ GPA.pai_tracker.add_extra_score(val_acc5, "validation_top5")
 
 Make these changes in their script.
 
-#### 7.2 Convert Higher-Level Modules
-
-Analyze their model architecture. If they have structured modules (like ResNet blocks, Transformer layers, etc.):
-
-Ask: "I see your model has [BlockType] modules (e.g., BasicBlock, TransformerLayer). Converting at the block level along with individual layers can sometimes work better. Would you like to add block-level conversion?"
-
-**Examples:**
-- ResNet: Add `["BasicBlock", "Bottleneck"]` to existing `["Linear", "Conv2d"]`
-- Transformers: Add `["TransformerEncoderLayer"]` to existing `["Linear"]`
-- Custom architectures: Add their custom module classes
-
-If yes, update the configuration:
-```python
-# Add to existing module conversions (don't replace)
-GPA.pc.append_module_names_to_perforate(["BasicBlock"])  # Or their block type
-# This adds to the list - Linear and Conv2d layers inside BasicBlock won't be converted
-# because BasicBlock will be converted first
-```
-
-Make this change and explain: "I've added [BlockType] to the conversion list. PAI will convert these modules first, so the layers inside them won't be separately converted. This captures higher-level feature patterns."
-
-#### 7.3 Convert Only Top Layers
-
-Ask: "For parameter efficiency, would you like to convert only the top (deeper) layers of your network? Top layers often benefit more from dendrites than early layers."
-
-If yes, analyze their model structure and identify deeper layers to convert while skipping early ones.
-
-**For sequential models:**
-```python
-# Skip early layers, only convert later ones
-GPA.pc.append_module_ids_to_track([".layer1", ".layer2", ".conv1", ".conv2"])  # Skip these
-# Keep layer3, layer4, fc for conversion
-```
-
-**For named architectures (ResNet, VGG, etc.):**
-```python
-# ResNet example: Only convert layer3, layer4 (skip layer1, layer2)
-GPA.pc.append_module_ids_to_track([".layer1", ".layer2", ".conv1", ".bn1"])
-```
-
-Make the changes and explain: "I've configured PAI to only add dendrites to your top [N] layers. This focuses dendrite resources where they typically have the most impact."
 
 **After optional configurations:**
 
@@ -988,7 +965,7 @@ Change it to:
 GPA.pc.set_testing_dendrite_capacity(False)  # Full training mode
 ```
 
-Make this change in their script and tell them: "You can now run full training. PAI will add dendrites dynamically and manage the training process."
+Make this change in their script and tell them: "Full training can now be run. PAI will add dendrites dynamically and manage the training process."
 
 **If the success message does NOT appear:**
 
@@ -1002,7 +979,7 @@ Switch to debugging mode:
 
 ### Follow-up Support
 
-After the initial setup and verification, you can now run full training.
+After the initial setup and verification, full training can now be run.
 
 **When your training is complete:**
 - Say **"Analyze my perforated results"** to review outputs and get optimization recommendations (uses perforatedai-analyze skill)
@@ -1019,6 +996,8 @@ When the user says **"Debug my perforated model"**, help them debug or optimize 
 **Step 1: Get their training script and the issue**
 
 Ask: "What's the path to your training script, and what issue are you experiencing? If you're getting a crash or error, please copy-paste the full error message/traceback."
+
+**→ STOP. Wait for the user's answer before reading further.**
 
 **Wait for their response.**
 
@@ -1042,6 +1021,8 @@ Check if `set_testing_dendrite_capacity` is currently set to `False` in their sc
 **If set to False:**
 - Ask: "I see you have `set_testing_dendrite_capacity(False)`. Does the crash/issue still occur when you set it to `True`?"
 
+**→ STOP. Wait for the user's answer before reading further.**
+
 **Based on their answer:**
 - **If they say "yes" or "not sure":** Change it to `True` in their script and tell them:
   > "I've temporarily set `testing_dendrite_capacity=True` for debugging. This runs a simplified 7-epoch test which helps isolate issues. We'll set it back to `False` after fixing the problem."
@@ -1057,6 +1038,7 @@ Check if `set_testing_dendrite_capacity` is currently set to `False` in their sc
 
 **If the user hasn't provided the error/issue yet**, ask: "What specific issue are you experiencing? If you're getting a crash or error, please copy-paste the full error message/traceback."
 
+**→ STOP. Wait for the user's answer before reading further.**
 
 Once you have the error/issue description, analyze it:
 
@@ -1138,6 +1120,8 @@ Ask: "Are you loading this model for:
 
 Options 3 and 4 require different loading functions - see [api/customization.md Section 7](https://github.com/PerforatedAI/PerforatedAI/blob/main/api/customization.md#7-loading)."
 
+**→ STOP. Wait for the user's answer before reading further.**
+
 **If they choose option 1 or 2** (inference or fine-tuning without dendrite additions), proceed with steps below.
 
 **If they choose option 3 or 4**, tell them:
@@ -1178,9 +1162,12 @@ For Perforated Backpropagation dendrites (using the `perforatedbp` library): use
 
 Ask: "During training, did you set `GPA.pc.set_pai_saves(True)` in your configuration?"
 
+**→ STOP. Wait for the user's answer before reading further.**
+
 **If YES or they're not sure:**
 - Tell them: "If you set `set_pai_saves(True)`, PAI automatically created optimized `_pai` checkpoints. Let me check for them."
 - Ask: "What was your `save_name` during training? (default is 'PAI')"
+- **→ STOP. Wait for the user's answer before reading further.**
 - Check if files like `{save_name}/best_model_pai.pt` or `{save_name}/latest_pai.pt` exist
 
 **If they have _pai checkpoints:**
@@ -1191,6 +1178,8 @@ Ask: "During training, did you set `GPA.pc.set_pai_saves(True)` in your configur
 - Ask: "Would you like to:
   1. Load the regular checkpoint anyway (works but less efficient)
   2. Re-run training briefly with `set_pai_saves(True)` to generate optimized checkpoints"
+
+**→ STOP. Wait for the user's answer before reading further.**
 
 **If they choose option 1**, proceed to Step 3 but note the limitation in your explanation.
 
@@ -1324,6 +1313,8 @@ Ask: "What format do you need to export to?
 2. **TFLite** (Android, iOS, embedded systems via TensorFlow Lite)
 3. **TorchScript** (C++ production, PyTorch Serve)
 4. **Other** (specify your target platform)"
+
+**→ STOP. Wait for the user's answer before reading further.**
 
 **Common use cases:**
 - **ONNX**: Cross-platform inference, GPU acceleration with TensorRT, ONNX Runtime deployment
