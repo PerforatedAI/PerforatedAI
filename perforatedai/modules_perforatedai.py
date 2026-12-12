@@ -663,13 +663,15 @@ class PAINeuronModule(nn.Module):
         Setting for verbose changes level of details in the string output.
         """
         # If verbose print the whole module otherwise just print the module type as a PAIModule
-        if self.module_config.get_verbose():
+        if GPA.pc.get_verbose():
             total_string = self.main_module.__str__()
             total_string = "PAIModule(" + total_string + ")"
             return total_string + self.dendrite_module.__str__()
         else:
             total_string = self.main_module.__str__()
-            total_string = "PAIModule(" + total_string + ")"
+            n_dendrites = len(self.dendrite_module.layers)
+            n_candidates = len(self.dendrite_module.candidate_module) if hasattr(self.dendrite_module, "candidate_module") else 0
+            total_string = "PAIModule(" + total_string + ") | Dendrites: " + str(n_dendrites) + " - Candidates: " + str(n_candidates)
             return total_string
 
     def __repr__(self):

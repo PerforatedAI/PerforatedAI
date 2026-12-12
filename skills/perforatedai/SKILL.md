@@ -1294,6 +1294,15 @@ A:
 **Q: Can I add more dendrites after loading with `load_pai_model()`?**
 A: No. For continued dendrite training, use `UPA.load_system()` or `UPA.load_pretrained_model()` instead. See [api/customization.md Section 7](https://github.com/PerforatedAI/PerforatedAI/blob/main/api/customization.md#7-loading).
 
+**Q: When should I use `UPA.load_net()` instead of `UPA.load_system()`?**
+A: Use `load_net` any time you are loading a perforated checkpoint under a **new save name** or starting a fresh training run from existing weights. `load_system` restores the full tracker state including `current_best_validation_score` from the previous run. If that saved score is high and future training scores never exceed it, `best_model.pt` will never be written to the new save folder — and the tracker will crash with a `FileNotFoundError` when it tries to copy `best_model.pt` before a switch.
+
+**Rule of thumb:**
+- Same save name, continuing where you left off → `load_system`
+- New save name, initializing weights only (transfer, fine-tune, initialize dendrites) → `load_net`
+
+`load_net` loads only the model weights; the tracker starts fresh with `current_best_validation_score = 0` so `best_model.pt` will be created normally on the first improved score.
+
 ---
 
 ### 5. "Export my perforated model" - ONNX/TFLite/TorchScript Export
