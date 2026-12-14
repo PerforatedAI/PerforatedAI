@@ -848,6 +848,10 @@ class PAINeuronModule(nn.Module):
         if self.module_config.get_debugging_output_dimensions() == 2:
             print("all input dim problems now printed")
             sys.exit(0)
+        # Stats phase keeps the network frozen so force eval
+        # even if the user's training loop calls train()
+        if self.training and GPA.pai_tracker.member_vars["mode"] == "s":
+            self.eval()
         if self.module_config.get_extra_verbose():
             print(f"{self.name} calling forward")
         # Call the main modules forward
@@ -1052,6 +1056,10 @@ class TrackedNeuronModule(nn.Module):
             The output of this forward function will have the same format as the output
             of the original module
         """
+        # Stats phase keeps the network frozen so force eval
+        # even if the user's training loop calls train()
+        if self.training and GPA.pai_tracker.member_vars["mode"] == "s":
+            self.eval()
         return self.main_module(*args, **kwargs)
 
     def __str__(self):

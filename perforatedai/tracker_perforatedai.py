@@ -199,6 +199,13 @@ def _pai_extra_score_color(extra_name, extra_index):
     return _PAI_EXTRA_CYCLE[extra_index % len(_PAI_EXTRA_CYCLE)]
 
 
+def _stats_phase_eval_hook(module, args):
+    # Stats phase keeps the whole network frozen, including unwrapped modules,
+    # even if the user's training loop calls train()
+    if module.training and GPA.pai_tracker.member_vars["mode"] == "s":
+        module.eval()
+
+
 def update_restructuring_status(old_status, new_status):
     """Update restructured variable during add_validation_score
 
@@ -1727,6 +1734,10 @@ class PAINeuronModuleTracker:
         """
         # This call must be first before the parameters get filtered.
         optimizer_instance.zero_grad()
+        if self.member_vars["mode"] == "s":
+            # Stats phase only gathers neuron error, so zero_grad still clears
+            # the real params but step is a no-op to keep the weights frozen
+            optimizer_instance.step = lambda *args, **kwargs: None
         try:
             for param_group in optimizer_instance.param_groups:
                 if (
@@ -1934,15 +1945,7 @@ class PAINeuronModuleTracker:
                 # Handle generators or other iterables
                 opt_args["params"] = [p for p in params_value if p.requires_grad]
 
-        if self.member_vars["mode"] == "s":
-            # Stats phase only gathers neuron error
-            # We then give the optimizer dummy params
-            net.eval()
-            dummy = torch.nn.Parameter(torch.zeros(1, device=GPA.pc.get_device()))
-            dummy.parameter_type = "neuron"
-            optimizer = torch.optim.Adam([dummy], lr=1e-3)
-        else:
-            optimizer = self.member_vars["optimizer"](**opt_args)
+        optimizer = self.member_vars["optimizer"](**opt_args)
         self.set_optimizer_instance(optimizer)
 
         if self.member_vars["scheduler"] is not None:
@@ -2595,6 +2598,7 @@ class PAINeuronModuleTracker:
             Converted model instance configured for the tracker settings.
         """
         model = UPA.convert_network(model)
+        model.register_forward_pre_hook(_stats_phase_eval_hook)
         self.member_vars["doing_pai"] = doing_pai
         self.member_vars["maximizing_score"] = maximizing_score
         self.save_name = save_name
