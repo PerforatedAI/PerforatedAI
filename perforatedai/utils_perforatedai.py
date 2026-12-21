@@ -2399,7 +2399,9 @@ def start_p_mode(model, sample_input):
         The same model with one dendrite candidate added, in p mode.
 
     """
-    return initialize_dendrites(model, sample_input, num_dendrites=0.5)
+    model = initialize_dendrites(model, sample_input, num_dendrites=0.5)
+    GPA.pai_tracker.member_vars["mode"] = "p"
+    return model
 
 
 def count_params(net):
