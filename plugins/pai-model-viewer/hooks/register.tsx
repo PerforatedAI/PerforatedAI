@@ -1,5 +1,5 @@
 import { atom, read, update } from 'claude-code'
-import type { Register } from 'claude-code'
+import type { PluginOptions, Register } from 'claude-code'
 import type { PAIModule, ConfigSummary } from '../types'
 
 const PANE = 'pai-model-viewer'
@@ -21,7 +21,17 @@ function leafName(mod: PAIModule): string {
   return parts[parts.length - 1] || mod.name
 }
 
-export const register: Register = on => {
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function loadConfig($: any, configPath: string): Promise<{ cfg: ConfigSummary; path: string } | null> {
+  if (!configPath) return null
+  try {
+    const t = await $.fs.read(configPath) as unknown as string
+    return { cfg: JSON.parse(t) as ConfigSummary, path: configPath }
+  } catch { return null }
+}
+
+export const register: Register = (on, options: PluginOptions) => {
+  const configPath = (options?.configPath as string | undefined) ?? ''
 
   on('session.start', async ($, e, next) => {
     await $.command.register({
@@ -32,32 +42,34 @@ export const register: Register = on => {
       const t = await $.fs.read('pai_model_structure.json') as unknown as string
       await update($, modulesAtom, () => (JSON.parse(t) as { modules: PAIModule[] }).modules ?? [])
     } catch { /* ok */ }
-    try {
-      const t = await $.fs.read('pai_config.json') as unknown as string
-      const cfg = JSON.parse(t) as ConfigSummary
+    const result = await loadConfig($, configPath)
+    if (result) {
+      const { cfg, path } = result
       await update($, configAtom, () => cfg)
       const nP = (cfg.module_ids_to_perforate?.length ?? 0) + (cfg.module_names_to_perforate?.length ?? 0)
       const nT = (cfg.module_ids_to_track?.length ?? 0) + (cfg.module_names_to_track?.length ?? 0)
-      await update($, statusAtom, () => `pai_config.json  ·  ${nP} perforate, ${nT} track`)
-    } catch { await update($, statusAtom, () => 'No pai_config.json yet') }
+      await update($, statusAtom, () => `${path}  ·  ${nP} perforate, ${nT} track`)
+    } else {
+      await update($, statusAtom, () => configPath ? `Could not read ${configPath}` : 'No config path set — run: claude plugin configure pai-model-viewer@perforatedai')
+    }
     return next(e)
   })
 
   on('tool.call', { tool: 'Bash' }, async ($, e, next) => {
-    const result = await next(e)
+    const r = await next(e)
     try {
       const t = await $.fs.read('pai_model_structure.json') as unknown as string
       await update($, modulesAtom, () => (JSON.parse(t) as { modules: PAIModule[] }).modules ?? [])
     } catch { /* ok */ }
-    try {
-      const t = await $.fs.read('pai_config.json') as unknown as string
-      const cfg = JSON.parse(t) as ConfigSummary
+    const result = await loadConfig($, configPath)
+    if (result) {
+      const { cfg, path } = result
       await update($, configAtom, () => cfg)
       const nP = (cfg.module_ids_to_perforate?.length ?? 0) + (cfg.module_names_to_perforate?.length ?? 0)
       const nT = (cfg.module_ids_to_track?.length ?? 0) + (cfg.module_names_to_track?.length ?? 0)
-      await update($, statusAtom, () => `pai_config.json  ·  ${nP} perforate, ${nT} track`)
-    } catch { /* ok */ }
-    return result
+      await update($, statusAtom, () => `${path}  ·  ${nP} perforate, ${nT} track`)
+    }
+    return r
   })
 
   on('command.run', { command: 'pai-model-viewer' }, async ($) => {
@@ -66,14 +78,16 @@ export const register: Register = on => {
       const t = await $.fs.read('pai_model_structure.json') as unknown as string
       await update($, modulesAtom, () => (JSON.parse(t) as { modules: PAIModule[] }).modules ?? [])
     } catch { /* ok */ }
-    try {
-      const t = await $.fs.read('pai_config.json') as unknown as string
-      const cfg = JSON.parse(t) as ConfigSummary
+    const result = await loadConfig($, configPath)
+    if (result) {
+      const { cfg, path } = result
       await update($, configAtom, () => cfg)
       const nP = (cfg.module_ids_to_perforate?.length ?? 0) + (cfg.module_names_to_perforate?.length ?? 0)
       const nT = (cfg.module_ids_to_track?.length ?? 0) + (cfg.module_names_to_track?.length ?? 0)
-      await update($, statusAtom, () => `pai_config.json  ·  ${nP} perforate, ${nT} track`)
-    } catch { await update($, statusAtom, () => 'No pai_config.json yet') }
+      await update($, statusAtom, () => `${path}  ·  ${nP} perforate, ${nT} track`)
+    } else {
+      await update($, statusAtom, () => configPath ? `Could not read ${configPath}` : 'No config path set — run: claude plugin configure pai-model-viewer@perforatedai')
+    }
     return { text: 'PAI model pane opened.' }
   })
 

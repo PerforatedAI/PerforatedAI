@@ -1,9 +1,18 @@
 {
-  "name": "PerforatedAI",
-  "mods": [
+  "name": "perforatedai",
+  "description": "PerforatedAI plugins for Claude Code",
+  "owner": { "name": "PerforatedAI" },
+  "plugins": [
     {
       "name": "pai-model-viewer",
-      "source": "./plugins/pai-model-viewer"
+      "description": "Live PAI model tree — shows modules color-coded by PAI role (teal=perforated, gray=tracked, amber=plain)",
+      "author": { "name": "PerforatedAI" },
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/PerforatedAI/PerforatedAI.git",
+        "path": "plugins/pai-model-viewer",
+        "ref": "develop"
+      }
     }
   ]
 }
