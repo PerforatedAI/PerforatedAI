@@ -23,6 +23,7 @@ from perforatedai import globals_perforatedai as GPA
 from perforatedai import modules_perforatedai as PA
 from perforatedai import suggestions_perforatedai as SPA
 from perforatedai import utils_perforatedai as UPA
+from perforatedai.dendrite_training import epoch_events
 
 try:
     from dashboard_utils.event_emitter import emitter as _dashboard_emitter
@@ -2516,45 +2517,8 @@ class PAINeuronModuleTracker:
                     self.member_vars["n_val_times"].append(end - self.saved_time)
 
         if self.member_vars["mode"] == "p":
-            for layer in self.neuron_module_vector:
-                for m in range(0, GPA.pc.get_global_candidates()):
-                    with torch.no_grad():
-                        if GPA.pc.get_verbose():
-                            print(f"Resetting score for {layer.name}")
-                        # Snapshot best_score before reset so we can compute per-epoch improvement
-                        layer.dendrite_module.dendrite_values[
-                            m
-                        ].epoch_start_best_score.copy_(
-                            layer.dendrite_module.dendrite_values[
-                                m
-                            ].best_score.detach()
-                        )
-                        layer.dendrite_module.dendrite_values[
-                            m
-                        ].best_score_improved_this_epoch = (
-                            layer.dendrite_module.dendrite_values[
-                                m
-                            ].best_score_improved_this_epoch
-                            * 0
-                        )
-                        layer.dendrite_module.dendrite_values[
-                            m
-                        ].nodes_best_improved_this_epoch = (
-                            layer.dendrite_module.dendrite_values[
-                                m
-                            ].nodes_best_improved_this_epoch
-                            * 0
-                        )
-                        layer.dendrite_module.dendrite_values[
-                            m
-                        ].nodes_improved_any = (
-                            layer.dendrite_module.dendrite_values[
-                                m
-                            ].nodes_improved_any
-                            * 0
-                        )
-            if GPA.pc.get_perforated_backpropagation():
-                self.member_vars["best_mean_score_improved_this_epoch"] = 0
+            # Moved to perforatedai.dendrite_training.epoch_events: the reset of each candidate's scores for the new epoch.
+            epoch_events.reset_candidate_scores_at_epoch_start(self)
         self.member_vars["num_epochs_run"] += 1
         self.member_vars["total_epochs_run"] = (
             self.member_vars["num_epochs_run"] + self.member_vars["overwritten_epochs"]

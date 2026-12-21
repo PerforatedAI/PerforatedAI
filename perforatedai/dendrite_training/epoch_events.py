@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from typing import Iterator
 
+import torch
+
 # Step 5.7 of isolating_dendrite_training.md: is_in_dendrite_training_mode comes from perforatedbp
 # through licensed_adapter, which returns False when perforatedbp is not installed.
 from perforatedai.dendrite_training import licensed_adapter
@@ -114,3 +116,57 @@ def _dendrite_losses_and_trackers_in_training_mode(
         if not dendrite_values:  # attribute missing, or the ModuleList is empty
             continue
         yield dendrite_loss, dendrite_values[0]
+
+
+def reset_candidate_scores_at_epoch_start(tracker: TPA.PAINeuronModuleTracker) -> None:
+    """
+    Reset each candidate's scores for the new epoch, at the start of an epoch in mode "p".
+
+    Moved unchanged from ``PAINeuronModuleTracker.start_epoch``, which calls it only in mode "p".
+    For every layer and candidate it copies ``best_score`` into ``epoch_start_best_score``, and sets
+    ``best_score_improved_this_epoch``, ``nodes_best_improved_this_epoch`` and ``nodes_improved_any``
+    to zero. Then, if perforated backpropagation is on, it sets
+    ``member_vars["best_mean_score_improved_this_epoch"]`` to 0.
+    """
+    # Imported at call time (not module top level) to avoid a circular import
+    from perforatedai import globals_perforatedai as GPA
+
+    for layer in tracker.neuron_module_vector:
+        for m in range(0, GPA.pc.get_global_candidates()):
+            with torch.no_grad():
+                if GPA.pc.get_verbose():
+                    print(f"Resetting score for {layer.name}")
+                # Snapshot best_score before reset so we can compute per-epoch improvement
+                layer.dendrite_module.dendrite_values[
+                    m
+                ].epoch_start_best_score.copy_(
+                    layer.dendrite_module.dendrite_values[
+                        m
+                    ].best_score.detach()
+                )
+                layer.dendrite_module.dendrite_values[
+                    m
+                ].best_score_improved_this_epoch = (
+                    layer.dendrite_module.dendrite_values[
+                        m
+                    ].best_score_improved_this_epoch
+                    * 0
+                )
+                layer.dendrite_module.dendrite_values[
+                    m
+                ].nodes_best_improved_this_epoch = (
+                    layer.dendrite_module.dendrite_values[
+                        m
+                    ].nodes_best_improved_this_epoch
+                    * 0
+                )
+                layer.dendrite_module.dendrite_values[
+                    m
+                ].nodes_improved_any = (
+                    layer.dendrite_module.dendrite_values[
+                        m
+                    ].nodes_improved_any
+                    * 0
+                )
+    if GPA.pc.get_perforated_backpropagation():
+        tracker.member_vars["best_mean_score_improved_this_epoch"] = 0
