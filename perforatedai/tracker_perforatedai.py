@@ -1,6 +1,5 @@
 # Copyright (c) 2025 Perforated AI
 
-import copy
 import io
 import math
 import os
@@ -1312,10 +1311,16 @@ class PAINeuronModuleTracker:
         self.member_vars["current_scores"] = []
         self.member_var_types["current_scores"] = "float array array"
 
-        # Index into best_scores[layer_id] where best_candidate_module was most recently saved.
-        # -1 means never saved. Grows to len(neuron_module_vector) during P-mode.
+        # Index into best_scores[layer_id] where best_candidate_module was most recently saved
+        # this cycle. -1 means no save yet this cycle. Overwritten each improving epoch;
+        # committed into best_candidate_saved_at_all at the p→n switch.
         self.member_vars["best_candidate_saved_at"] = []
         self.member_var_types["best_candidate_saved_at"] = "int array"
+
+        # Persistent cross-cycle history: list-per-layer of epoch indices where the best
+        # candidate was saved at the END of each p-mode cycle (one entry per cycle).
+        self.member_vars["best_candidate_saved_at_all"] = []
+        self.member_var_types["best_candidate_saved_at_all"] = "int array array"
 
         # Times for neuron training epochs
         self.member_vars["n_epoch_times"] = []
@@ -1527,6 +1532,17 @@ class PAINeuronModuleTracker:
                     full_string += "\n"
                 full_string += "end"
                 full_string += "\n"
+            elif self.member_var_types[var] == "int array array":
+                full_string += "\n"
+                for array in self.member_vars[var]:
+                    string = ""
+                    for val in array:
+                        string += str(val) + ","
+                    string = string[:-1]
+                    full_string += string
+                    full_string += "\n"
+                full_string += "end"
+                full_string += "\n"
             else:
                 print("Did not find a member variable")
                 pdb.set_trace()
@@ -1630,6 +1646,15 @@ class PAINeuronModuleTracker:
                     if line2:
                         for val in vals:
                             self.member_vars[var][-1].append(float(val))
+                    line2 = f.readline()[:-1]
+            elif self.member_var_types[var] == "int array array":
+                self.member_vars[var] = []
+                line2 = f.readline()[:-1]
+                while line2 != "end":
+                    self.member_vars[var].append([])
+                    if line2:
+                        for val in line2.split(","):
+                            self.member_vars[var][-1].append(int(val))
                     line2 = f.readline()[:-1]
             else:
                 print("Did not find a member variable")
@@ -1759,6 +1784,20 @@ class PAINeuronModuleTracker:
 
             elif self.member_var_types.get(var) == "float array array":
                 print("Would process float array array:")
+                line2 = f.readline()[:-1]
+                array_count = 0
+                while line2 != "end":
+                    if line2:
+                        vals_array = line2.split(",")
+                        print(f"  Array {array_count}: {len(vals_array)} elements")
+                    else:
+                        print(f"  Array {array_count}: empty")
+                    array_count += 1
+                    line2 = f.readline()[:-1]
+                print(f"  Total arrays: {array_count}")
+
+            elif self.member_var_types.get(var) == "int array array":
+                print("Would process int array array:")
                 line2 = f.readline()[:-1]
                 array_count = 0
                 while line2 != "end":
@@ -2467,6 +2506,17 @@ class PAINeuronModuleTracker:
         for module in self.tracked_neuron_module_vector[:]:
             module.set_mode("n")
 
+        # Commit this cycle's final best-candidate save position into the persistent history.
+        for _lid, _save_idx in enumerate(self.member_vars["best_candidate_saved_at"]):
+            if _save_idx >= 0:
+                while len(self.member_vars["best_candidate_saved_at_all"]) <= _lid:
+                    self.member_vars["best_candidate_saved_at_all"].append([])
+                self.member_vars["best_candidate_saved_at_all"][_lid].append(_save_idx)
+        # Reset per-cycle tracker for the next p-mode run.
+        self.member_vars["best_candidate_saved_at"] = [-1] * len(
+            self.member_vars["best_candidate_saved_at"]
+        )
+
         self.member_vars["mode"] = "n"
         self.member_vars["num_dendrites_added"] += 1
         self.member_vars["current_n_learning_rate_initial_skip_steps"] = 0
@@ -2528,17 +2578,20 @@ class PAINeuronModuleTracker:
                         if GPA.pc.get_verbose():
                             print(f"Resetting score for {layer.name}")
                         dv = layer.dendrite_module.dendrite_values[m]
-                        # These attributes only exist for covariance-based loss classes.
+                        # epoch_start_best_score and nodes_* only exist for covariance-based loss classes.
                         if hasattr(dv, 'epoch_start_best_score'):
                             # Snapshot best_score before reset so we can compute per-epoch improvement
                             dv.epoch_start_best_score.copy_(dv.best_score.detach())
-                            dv.best_score_improved_this_epoch = (
-                                dv.best_score_improved_this_epoch * 0
-                            )
                             dv.nodes_best_improved_this_epoch = (
                                 dv.nodes_best_improved_this_epoch * 0
                             )
                             dv.nodes_improved_any = dv.nodes_improved_any * 0
+                        # best_score_improved_this_epoch exists for all PBP loss classes;
+                        # reset it every epoch so it reliably signals this-epoch saves.
+                        if hasattr(dv, 'best_score_improved_this_epoch'):
+                            dv.best_score_improved_this_epoch = (
+                                dv.best_score_improved_this_epoch * 0
+                            )
             if GPA.pc.get_perforated_backpropagation():
                 self.member_vars["best_mean_score_improved_this_epoch"] = 0
         self.member_vars["num_epochs_run"] += 1
@@ -3193,17 +3246,26 @@ class PAINeuronModuleTracker:
                     color=color,
                 )
 
-                _saved_at = self.member_vars["best_candidate_saved_at"]
-                _save_idx = _saved_at[layer_id] if layer_id < len(_saved_at) else -1
-                if 0 <= _save_idx < len(self.member_vars["best_scores"][layer_id]):
-                    ax.plot(
-                        _save_idx,
-                        self.member_vars["best_scores"][layer_id][_save_idx],
-                        "o",
-                        color=color,
-                        markersize=6,
-                        zorder=5,
-                    )
+                # Collect indices to dot: all committed cycle-end saves plus the
+                # current cycle's latest save (if any).  The current-cycle save is
+                # in best_candidate_saved_at (a single int, -1 when no save yet);
+                # previous cycles' saves are in best_candidate_saved_at_all.
+                _saved_at_all = self.member_vars["best_candidate_saved_at_all"]
+                _save_indices = list(_saved_at_all[layer_id]) if layer_id < len(_saved_at_all) else []
+                _cur = self.member_vars["best_candidate_saved_at"]
+                _cur_idx = _cur[layer_id] if layer_id < len(_cur) else -1
+                if _cur_idx >= 0 and _cur_idx not in _save_indices:
+                    _save_indices.append(_cur_idx)
+                for _save_idx in _save_indices:
+                    if 0 <= _save_idx < len(self.member_vars["best_scores"][layer_id]):
+                        ax.plot(
+                            _save_idx,
+                            self.member_vars["best_scores"][layer_id][_save_idx],
+                            "o",
+                            color=color,
+                            markersize=6,
+                            zorder=5,
+                        )
 
                 pd2 = pd.DataFrame(
                     {
@@ -3839,40 +3901,27 @@ class PAINeuronModuleTracker:
         ):
             check_new_best(net, accuracy, epochs_since_cycle_switch)
         elif GPA.pc.get_perforated_backpropagation():
-            # Snapshot best_epoch_avg_score per layer before the check fn runs.
-            # All variants update this value inside their score fn; comparing
-            # before vs after lets us detect per-layer saves without touching
-            # the closed-source check fn.
-            _pre_avg = {}
-            for _lid, _layer in enumerate(self.neuron_module_vector):
-                for _m in range(GPA.pc.get_global_candidates()):
-                    _dv = _layer.dendrite_module.dendrite_values[_m]
-                    if hasattr(_dv, "best_epoch_avg_score"):
-                        _pre_avg[(_lid, _m)] = _dv.best_epoch_avg_score[0].item()
-
             TPB.check_best_pai_score_improvement()
 
-            # For each layer whose best_epoch_avg_score just improved, save
-            # best_candidate_module and set best_score_improved_this_epoch so
-            # the plot can mark where the last save occurred.
+            # Ask each layer's loss object whether its best candidate was saved this epoch.
+            # DendriteLoss.score_improved_this_epoch() is the formal contract; every loss class
+            # must implement it, so there is no hasattr fallback needed.
             for _lid, _layer in enumerate(self.neuron_module_vector):
+                _loss = getattr(_layer.dendrite_module, "dendrite_loss", None)
+                if _loss is None:
+                    continue
                 for _m in range(GPA.pc.get_global_candidates()):
                     _dv = _layer.dendrite_module.dendrite_values[_m]
-                    _key = (_lid, _m)
                     if (
-                        _key in _pre_avg
-                        and _dv.best_epoch_avg_score[0].item() > _pre_avg[_key]
+                        _loss.score_improved_this_epoch(_dv)
+                        and _lid < len(self.member_vars["best_scores"])
+                        and len(self.member_vars["best_scores"][_lid]) > 0
                     ):
-                        with torch.no_grad():
-                            _layer.dendrite_module.best_candidate_module[_m] = (
-                                copy.deepcopy(_layer.dendrite_module.candidate_module[_m])
-                            )
-                        if _lid < len(self.member_vars["best_scores"]):
-                            while len(self.member_vars["best_candidate_saved_at"]) <= _lid:
-                                self.member_vars["best_candidate_saved_at"].append(-1)
-                            self.member_vars["best_candidate_saved_at"][_lid] = (
-                                len(self.member_vars["best_scores"][_lid]) - 1
-                            )
+                        while len(self.member_vars["best_candidate_saved_at"]) <= _lid:
+                            self.member_vars["best_candidate_saved_at"].append(-1)
+                        self.member_vars["best_candidate_saved_at"][_lid] = (
+                            len(self.member_vars["best_scores"][_lid]) - 1
+                        )
 
         # Save the latest model
         if GPA.pc.get_test_saves():
