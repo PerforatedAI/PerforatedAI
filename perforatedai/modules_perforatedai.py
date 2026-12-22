@@ -706,7 +706,7 @@ class PAINeuronModule(nn.Module):
 
         # If learning live, add the candidate's output to the neuron's output via the live weight
         if self.module_config.get_perforated_backpropagation():
-            out = MPB.apply_live_candidate_to_output(
+            out = get_dendrite_trainer().apply_live_candidate_to_output(
                 self, out, candidate_nonlinear_outs
             )
 
@@ -730,7 +730,7 @@ class PAINeuronModule(nn.Module):
         # the one-time initialization completes (PBP=False path).
         if out.requires_grad and (not self._fb_init_done or GPA.pc.get_perforated_backpropagation()):
             self._fb_hook_handle = out.register_hook(
-                lambda grad: filter_backward(grad, self.dendrite_module.dendrite_values, self)
+                lambda grad: get_dendrite_trainer().filter_backward(grad, self.dendrite_module.dendrite_values, self)
             )
 
         # If there is a processor apply the second neuron stage
@@ -903,6 +903,8 @@ class TrackedNeuronModule(nn.Module):
 # Compatibility re-export: moved to perforatedai.dendrite_training.candidate_creation by step 5.5.
 from perforatedai.dendrite_training.candidate_creation import init_params
 from perforatedai.dendrite_training import candidate_creation
+# The dendrite trainer, whose methods hold the code of the dendrite training functions that this module calls.
+from perforatedai.dendrite_training.dendrite_trainer import get_dendrite_trainer
 
 
 class PAIDendriteModule(nn.Module):
@@ -954,7 +956,7 @@ class PAIDendriteModule(nn.Module):
         set_parameter_type(self.parent_module, "ignored")
         # Setup the input dimensions and node index for combining dendrite outputs
         if GPA.pc.get_perforated_backpropagation():
-            MPB.create_extra_tensors(self)
+            get_dendrite_trainer().create_extra_tensors(self)
         device = next((p.device for p in initial_module.parameters()), None)
         if output_dimensions == []:
             self.register_buffer(
@@ -999,7 +1001,7 @@ class PAIDendriteModule(nn.Module):
             self.apply_pb_zero = MPB.apply_pb_zero.__get__(self, type(self))
 
     def set_dendrite_loss_class(self) -> 'DendriteLoss':
-        return candidate_creation.set_dendrite_loss_class(dendrite_module=self)
+        return get_dendrite_trainer().set_dendrite_loss_class(dendrite_module=self)
 
     def __getstate__(self):
         """Tell pickle what to save when this object is serialized (e.g. torch.save).
@@ -1049,7 +1051,7 @@ class PAIDendriteModule(nn.Module):
         nn.Module
             The new dendrite module.
         """
-        return candidate_creation.create_dendrite(dendrite_module=self, parent_module=parent_module)
+        return get_dendrite_trainer().create_dendrite(dendrite_module=self, parent_module=parent_module)
 
     def set_create_dendrite(self, fn):
         """Set a custom function for creating dendrite modules.
@@ -1067,7 +1069,7 @@ class PAIDendriteModule(nn.Module):
         -------
         None
         """
-        return candidate_creation.set_create_dendrite(dendrite_module=self, fn=fn)
+        return get_dendrite_trainer().set_create_dendrite(dendrite_module=self, fn=fn)
 
 
     def set_this_output_dimensions(self, new_output_dimensions):
@@ -1117,7 +1119,7 @@ class PAIDendriteModule(nn.Module):
         None
             This function does not return a value.
         """
-        return candidate_creation.create_new_dendrite_module(dendrite_module=self, neuron_main_module=neuron_main_module)
+        return get_dendrite_trainer().create_new_dendrite_module(dendrite_module=self, neuron_main_module=neuron_main_module)
 
     def clear_processors(self):
         """Clear processors.
@@ -1328,7 +1330,7 @@ class PAIDendriteModule(nn.Module):
         # Return a dict which has all dendritic outputs after the activation functions were called
         if GPA.pc.get_perforated_backpropagation():
             candidate_outs, candidate_nonlinear_outs, candidate_non_zeroed = (
-                MPB.forward_candidates(self, view_tuple, outs, *args2, **kwargs2)
+                get_dendrite_trainer().forward_candidates(self, view_tuple, outs, *args2, **kwargs2)
             )
         else:
             candidate_outs, candidate_nonlinear_outs, candidate_non_zeroed = (

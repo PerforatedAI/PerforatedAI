@@ -24,6 +24,7 @@ from perforatedai import modules_perforatedai as PA
 from perforatedai import suggestions_perforatedai as SPA
 from perforatedai import utils_perforatedai as UPA
 from perforatedai.dendrite_training import epoch_events
+from perforatedai.dendrite_training.dendrite_trainer import create_dendrite_trainer
 
 try:
     from dashboard_utils.event_emitter import emitter as _dashboard_emitter
@@ -1417,6 +1418,8 @@ class PAINeuronModuleTracker:
 
         self.start_time = time.time()
         self.saved_time = 0
+        # The dendrite trainer, whose methods hold the code that creates and trains candidate dendrites.
+        self.dendrite_trainer = create_dendrite_trainer()
         self.start_epoch(internal_call=True)
 
         if GPA.pc.get_verbose():
@@ -1811,9 +1814,9 @@ class PAINeuronModuleTracker:
             )
         self.member_vars["optimizer_instance"] = optimizer_instance
         if GPA.pc.get_perforated_backpropagation():
-            TPB.setup_optimizer_pb(self.member_vars["optimizer_instance"])
+            self.dendrite_trainer.setup_optimizer_pb(self.member_vars["optimizer_instance"])
             for optimizer in additional_optimizers:
-                TPB.filter_params(optimizer)
+                self.dendrite_trainer.filter_params(optimizer)
 
     def set_optimizer(self, optimizer):
         """Set optimizer type to be initialized later
@@ -2517,8 +2520,8 @@ class PAINeuronModuleTracker:
                     self.member_vars["n_val_times"].append(end - self.saved_time)
 
         if self.member_vars["mode"] == "p":
-            # Moved to perforatedai.dendrite_training.epoch_events: the reset of each candidate's scores for the new epoch.
-            epoch_events.reset_candidate_scores_at_epoch_start(self)
+            # The dendrite trainer resets each candidate's scores for the new epoch.
+            self.dendrite_trainer.reset_candidate_scores_at_epoch_start(self)
         self.member_vars["num_epochs_run"] += 1
         self.member_vars["total_epochs_run"] = (
             self.member_vars["num_epochs_run"] + self.member_vars["overwritten_epochs"]

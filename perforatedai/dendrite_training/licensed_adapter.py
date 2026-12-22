@@ -20,7 +20,9 @@ How each function reaches perforatedbp:
 Python keeps imported modules in sys.modules, so after the first call each import inside a function needs one dictionary lookup.
 
 Every caller already checks GPA.pc.get_perforated_backpropagation() before calling,
-except is_in_dendrite_training_mode, whose caller runs only when Perforated Backpropagation is enabled.
+except is_in_dendrite_training_mode, whose caller runs only when Perforated Backpropagation is enabled,
+and create_licensed_dendrite_trainer, which runs whenever a dendrite trainer is created,
+because the class of the trainer depends on whether perforatedbp is installed.
 """
 
 from __future__ import annotations
@@ -41,6 +43,7 @@ __all__ = [
     "filter_backward_pb",
     "init_candidates",
     "is_in_dendrite_training_mode",
+    "create_licensed_dendrite_trainer",
 ]
 
 LICENSED_PACKAGE_NAME = "perforatedbp"
@@ -204,3 +207,17 @@ def is_in_dendrite_training_mode(tracker: Any) -> bool:
     if cleanup_helper_functions is None:
         return False
     return cleanup_helper_functions.is_in_dendrite_training_mode(tracker=tracker)
+
+
+def create_licensed_dendrite_trainer() -> Any:
+    """Create the dendrite trainer of perforatedbp (dendrite_trainer_pbp.CovarianceDendriteTrainer).
+
+    Returns:
+        A new CovarianceDendriteTrainer, or None when perforatedbp is missing.
+    """
+    dendrite_trainer_pbp = _import_licensed_module(
+        module_name="perforatedbp.dendrite_training.dendrite_trainer_pbp"
+    )
+    if dendrite_trainer_pbp is None:
+        return None
+    return dendrite_trainer_pbp.CovarianceDendriteTrainer()

@@ -1,0 +1,403 @@
+"""
+The dendrite trainer: a class whose methods hold the code that creates and trains candidate dendrites.
+
+DendriteTrainer holds the code of seven functions of this package that code outside the package calls:
+filter_backward (backward_filter), set_dendrite_loss_class, create_dendrite, set_create_dendrite and
+create_new_dendrite_module (candidate_creation), and reset_candidate_scores_at_epoch_start and
+register_epoch_hooks (epoch_events). Each of those functions stays in its module, with the same name,
+parameters and defaults, and calls the method of the same name on the trainer that get_dendrite_trainer returns.
+The methods take the same parameters as those functions.
+
+The licensed package perforatedbp adds a subclass, CovarianceDendriteTrainer
+(perforatedbp.dendrite_training.dendrite_trainer_pbp), with the methods for its own functions.
+create_dendrite_trainer returns that subclass when perforatedbp is installed, and a DendriteTrainer otherwise.
+
+The methods read and change the same global state as the functions did (GPA.pc, GPA.pai_tracker and module variables).
+A trainer keeps no data of its own, so every trainer object behaves the same.
+The methods reach the other functions of these modules through the modules (for example candidate_creation.init_params),
+so they use the same function objects as before.
+
+The tracker (PAINeuronModuleTracker) creates one trainer in its constructor and keeps it as self.dendrite_trainer.
+Other code finds the trainer with get_dendrite_trainer.
+"""
+
+from __future__ import annotations
+
+import sys
+from typing import TYPE_CHECKING
+
+import torch
+import torch.nn as nn
+
+from perforatedai import globals_perforatedai as GPA
+from perforatedai.dendrite_training import candidate_creation
+from perforatedai.dendrite_training import epoch_events
+from perforatedai.dendrite_training import licensed_adapter
+
+if TYPE_CHECKING:
+    from perforatedai import tracker_perforatedai as TPA
+
+__all__ = [
+    "DendriteTrainer",
+    "create_dendrite_trainer",
+    "get_dendrite_trainer",
+]
+
+
+class DendriteTrainer:
+    """The methods that create and train candidate dendrites, with the code of the functions of the same names."""
+
+    def filter_backward(self, grad_out, values, module=None):
+        """Filter backward pass for gradient processing.
+
+        This function processes gradients during the backward pass,
+        ensuring correct input dimensions,and applying perforated backpropagation if enabled.
+
+        Parameters
+        ----------
+        grad_out : torch.Tensor
+            The gradient output tensor from the backward pass.
+        values : DendriteValueTracker
+            A DendriteValueTracker instance containing values associated with the module being processed.
+        module : PAINeuronModule, optional
+            The owning PAINeuronModule instance. When provided and PBP is disabled,
+            the hook deregisters itself after the one-time initialization completes,
+            eliminating per-batch Python overhead on all subsequent backward passes.
+
+        Returns
+        -------
+        None
+        """
+        if GPA.pc.get_extra_verbose():
+            print(f"{values[0].layer_name} calling backward")
+
+        with torch.no_grad():
+            val = grad_out.detach()
+            # Fast path: Python bool set after first backward in this process.
+            # Fallback: current_d_init is a saved buffer — survives checkpoint reload
+            # even when _fb_init_done resets to False in a fresh process.
+            already_init = (module is not None and module._fb_init_done) or values[
+                0
+            ].current_d_init.item()
+            if not already_init:
+                # If input dimensions and gradient don't have same shape trigger error and quit
+                if len(values[0].this_output_dimensions) != len(grad_out.shape):
+                    print(
+                        "The following module has not properly set this_output_dimensions"
+                    )
+                    print(values[0].layer_name)
+                    print("it is expecting:")
+                    print(values[0].this_output_dimensions)
+                    print("but received")
+                    print(grad_out.shape)
+                    print(
+                        "to check these all at once set GPA.pc.set_debugging_output_dimensions(1)"
+                    )
+                    print(
+                        f"Call MODEL_VARIABLE{values[0].layer_name}.set_this_output_dimensions([...]) on this module after perforate_model"
+                    )
+                    print(
+                        "where the ... is replaced with the correct vector as described in section 4 of customization.md"
+                    )
+                    if not GPA.pc.get_debugging_output_dimensions():
+                        sys.exit(0)
+                    else:
+                        GPA.pc.set_debugging_output_dimensions(2)
+                        return
+                # Make sure that the input dimensions are correct
+                for i in range(len(values[0].this_output_dimensions)):
+                    if values[0].this_output_dimensions[i] == GPA.NODE_AXIS:
+                        continue
+                    # Make sure all input dimensions are either REDUCE_AXIS (reduce),
+                    # NOT_REDUCE_OR_NODE_AXIS (retain), or exact values (old format)
+                    if (
+                        not (grad_out.shape[i] == values[0].this_output_dimensions[i])
+                        and not values[0].this_output_dimensions[i] == GPA.REDUCE_AXIS
+                        and not values[0].this_output_dimensions[i]
+                        == GPA.NOT_REDUCE_OR_NODE_AXIS
+                    ):
+                        print(
+                            "The following module has not properly set this_output_dimensions with this incorrect shape"
+                        )
+                        print(values[0].layer_name)
+                        print("it is expecting:")
+                        print(values[0].this_output_dimensions)
+                        print("but received")
+                        print(grad_out.shape)
+                        print(
+                            "to check these all at once set GPA.pc.set_debugging_output_dimensions(1)"
+                        )
+                        if not GPA.pc.get_debugging_output_dimensions():
+                            sys.exit(0)
+                        else:
+                            GPA.pc.set_debugging_output_dimensions(2)
+                            return
+                # Setup the arrays with the now known shape
+                with torch.no_grad():
+                    if GPA.pc.get_verbose():
+                        print("setting d shape for")
+                        print(values[0].layer_name)
+                        print(val.size())
+
+                    values[0].set_out_channels(val.size())
+                    ndim = len(values[0].this_output_dimensions)
+                    storage_shape = [1] * ndim
+                    for _i in range(ndim):
+                        if (
+                            values[0].this_output_dimensions[_i]
+                            == GPA.NOT_REDUCE_OR_NODE_AXIS
+                        ):
+                            storage_shape[_i] = val.shape[_i]
+                    storage_shape[values[0].this_node_index.item()] = values[0].out_channels
+                    values[0].setup_arrays(storage_shape)
+                # Flag that it has been setup (both the GPU tensor and the fast Python bool)
+                values[0].current_d_init[0] = 1
+                if module is not None:
+                    module._fb_init_done = True
+                    # When PBP is disabled this hook has no further work to do.
+                    # Deregister it so it never fires again, eliminating per-batch
+                    # Python overhead on all subsequent backward passes.
+                    if (
+                        not GPA.pc.get_perforated_backpropagation()
+                        and module._fb_hook_handle is not None
+                    ):
+                        module._fb_hook_handle.remove()
+                        module._fb_hook_handle = None
+            if GPA.pc.get_perforated_backpropagation():
+                licensed_adapter.filter_backward_pb(val, values)
+
+    def set_dendrite_loss_class(self, dendrite_module) -> "DendriteLoss":
+        # TODO currently every PAIDendriteModule has the same loss class, should instead have more customizability
+        loss_class = licensed_adapter.get_global_dendrite_loss_class()
+        return loss_class()
+
+    def create_dendrite(self, dendrite_module, parent_module):
+        """Create a dendrite module from the parent module.
+
+        Override this function via set_create_dendrite to control how the dendrite
+        module is created (e.g. to avoid a deep copy).
+
+        Parameters
+        ----------
+        parent_module : nn.Module
+            The module to create a dendrite from.
+
+        Returns
+        -------
+        nn.Module
+            The new dendrite module.
+        """
+        # Imported here, not at module level: utils_perforatedai imports modules_perforatedai, which
+        # imports this module (section 4.5).
+        from perforatedai import utils_perforatedai as UPA
+
+        if dendrite_module._create_dendrite_fn is not None:
+            return dendrite_module._create_dendrite_fn(parent_module)
+        return UPA.deep_copy_pai(parent_module)
+
+    def set_create_dendrite(self, dendrite_module, fn):
+        """Set a custom function for creating dendrite modules.
+
+        Call this on a PAIDendriteModule instance to override how dendrites are
+        created from the parent module. The function receives the parent module
+        and must return a new nn.Module.
+
+        Parameters
+        ----------
+        fn : callable
+            A function with signature fn(parent_module) -> nn.Module.
+
+        Returns
+        -------
+        None
+        """
+        dendrite_module._create_dendrite_fn = fn
+
+    def create_new_dendrite_module(self, dendrite_module, neuron_main_module):
+        """Add a new set of dendrites.
+
+        Parameters
+        ----------
+        neuron_main_module : Any
+            PyTorch module to be used for dendritic learning.
+                Typically a copy of the original neuron module.
+
+        Returns
+        -------
+        None
+            This function does not return a value.
+        """
+        # Imported here, not at module level: modules_perforatedai imports this module (section 4.5).
+        from perforatedai.modules_perforatedai import set_parameter_type
+
+        # Candidate module
+        dendrite_module.candidate_module = nn.ModuleList([])
+        # Copy that is unused for open source version
+        dendrite_module.best_candidate_module = nn.ModuleList([])
+        if GPA.pc.get_verbose():
+            print(dendrite_module.name)
+            print("Setting candidate processors")
+        dendrite_module.candidate_processors = []
+        with torch.no_grad():
+            for i in range(0, GPA.pc.get_global_candidates()):
+
+                new_module = dendrite_module.create_dendrite(dendrite_module.parent_module)
+                new_module.requires_grad_(True)
+                candidate_creation.init_params(new_module, neuron_main_module)
+                dendrite_module.candidate_module.append(new_module)
+                best = dendrite_module.create_dendrite(new_module)
+                best.requires_grad_(False)
+                dendrite_module.best_candidate_module.append(best)
+                if (
+                    type(dendrite_module.parent_module)
+                    in GPA.pc.get_modules_with_processing()
+                ):
+                    module_index = GPA.pc.get_modules_with_processing().index(
+                        type(dendrite_module.parent_module)
+                    )
+                    dendrite_module.candidate_processors.append(
+                        GPA.pc.get_modules_processing_classes()[module_index]()
+                    )
+                elif (
+                    type(dendrite_module.parent_module).__name__
+                    in GPA.pc.get_module_names_with_processing()
+                ):
+                    module_index = GPA.pc.get_module_names_with_processing().index(
+                        type(dendrite_module.parent_module).__name__
+                    )
+                    dendrite_module.candidate_processors.append(
+                        GPA.pc.get_module_by_name_processing_classes()[module_index]()
+                    )
+                set_parameter_type(dendrite_module.candidate_module[i], "candidate")
+                set_parameter_type(dendrite_module.best_candidate_module[i], "ignored")
+
+        for i in range(0, GPA.pc.get_global_candidates()):
+            dendrite_module.candidate_module[i].to(GPA.pc.get_device())
+            dendrite_module.best_candidate_module[i].to(GPA.pc.get_device())
+
+        # Reset the dendrite_values objects
+        for j in range(0, GPA.pc.get_global_candidates()):
+            dendrite_module.dendrite_values[j].reinitialize_for_pai()
+
+        # If there are already dendrites initialize the dendrite to dendrite connections
+        if dendrite_module.num_dendrites > 0:
+            dendrite_module.dendrites_to_candidates = nn.ParameterList()
+            for j in range(0, GPA.pc.get_global_candidates()):
+                dendrite_module.dendrites_to_candidates.append(
+                    nn.Parameter(
+                        torch.zeros(
+                            (dendrite_module.num_dendrites, dendrite_module.out_channels),
+                            device=GPA.pc.get_device(),
+                            dtype=GPA.pc.get_d_type(),
+                        ),
+                        requires_grad=True,
+                    )
+                )
+                if GPA.pc.get_perforated_backpropagation():
+                    licensed_adapter.init_candidates(dendrite_module, j)
+            set_parameter_type(dendrite_module.dendrites_to_candidates, "candidate")
+            # Initialize best_dendrites_to_candidates_saved to snapshot peak-correlation weights at epoch boundaries
+            dendrite_module.best_dendrites_to_candidates_saved = []
+            for j in range(0, GPA.pc.get_global_candidates()):
+                dendrite_module.best_dendrites_to_candidates_saved.append(
+                    torch.zeros(
+                        (dendrite_module.num_dendrites, dendrite_module.out_channels),
+                        device=GPA.pc.get_device(),
+                        dtype=GPA.pc.get_d_type(),
+                    )
+                )
+
+    def reset_candidate_scores_at_epoch_start(self, tracker: TPA.PAINeuronModuleTracker) -> None:
+        """
+        Reset each candidate's scores for the new epoch, at the start of an epoch in mode "p".
+
+        Moved unchanged from ``PAINeuronModuleTracker.start_epoch``, which calls it only in mode "p".
+        For every layer and candidate it copies ``best_score`` into ``epoch_start_best_score``, and sets
+        ``best_score_improved_this_epoch``, ``nodes_best_improved_this_epoch`` and ``nodes_improved_any``
+        to zero. Then, if perforated backpropagation is on, it sets
+        ``member_vars["best_mean_score_improved_this_epoch"]`` to 0.
+        """
+        # Imported at call time (not module top level) to avoid a circular import
+        from perforatedai import globals_perforatedai as GPA
+
+        for layer in tracker.neuron_module_vector:
+            for m in range(0, GPA.pc.get_global_candidates()):
+                with torch.no_grad():
+                    if GPA.pc.get_verbose():
+                        print(f"Resetting score for {layer.name}")
+                    # Snapshot best_score before reset so we can compute per-epoch improvement
+                    layer.dendrite_module.dendrite_values[
+                        m
+                    ].epoch_start_best_score.copy_(
+                        layer.dendrite_module.dendrite_values[
+                            m
+                        ].best_score.detach()
+                    )
+                    layer.dendrite_module.dendrite_values[
+                        m
+                    ].best_score_improved_this_epoch = (
+                        layer.dendrite_module.dendrite_values[
+                            m
+                        ].best_score_improved_this_epoch
+                        * 0
+                    )
+                    layer.dendrite_module.dendrite_values[
+                        m
+                    ].nodes_best_improved_this_epoch = (
+                        layer.dendrite_module.dendrite_values[
+                            m
+                        ].nodes_best_improved_this_epoch
+                        * 0
+                    )
+                    layer.dendrite_module.dendrite_values[
+                        m
+                    ].nodes_improved_any = (
+                        layer.dendrite_module.dendrite_values[
+                            m
+                        ].nodes_improved_any
+                        * 0
+                    )
+        if GPA.pc.get_perforated_backpropagation():
+            tracker.member_vars["best_mean_score_improved_this_epoch"] = 0
+
+    def register_epoch_hooks(self) -> None:
+        # Imported at call time (not module top level) to avoid a circular import
+        from perforatedai import globals_perforatedai as GPA
+        start = GPA.pc.get_epoch_start_callbacks()
+        stop = GPA.pc.get_epoch_stop_callbacks()
+        start.clear();
+        stop.clear()  # so repeats do not accumulate
+        start.append(epoch_events.notify_epoch_start)
+        stop.append(epoch_events.notify_epoch_stop)
+
+
+def create_dendrite_trainer() -> DendriteTrainer:
+    """Create a dendrite trainer.
+
+    Returns:
+        A CovarianceDendriteTrainer when perforatedbp is installed, otherwise a DendriteTrainer.
+    """
+    licensed_trainer = licensed_adapter.create_licensed_dendrite_trainer()
+    if licensed_trainer is not None:
+        return licensed_trainer
+    return DendriteTrainer()
+
+
+# The trainer that get_dendrite_trainer returns while GPA.pai_tracker has no trainer.
+_trainer_without_tracker: DendriteTrainer | None = None
+
+
+def get_dendrite_trainer() -> DendriteTrainer:
+    """Return the dendrite trainer.
+
+    Returns:
+        The tracker's trainer, GPA.pai_tracker.dendrite_trainer, when GPA.pai_tracker has one.
+        Otherwise a trainer that the first such call creates and keeps in _trainer_without_tracker.
+        That happens, for example, before UPA.perforate_model creates the tracker, while GPA.pai_tracker is an empty list.
+    """
+    global _trainer_without_tracker
+    if hasattr(GPA.pai_tracker, "dendrite_trainer"):
+        return GPA.pai_tracker.dendrite_trainer
+    if _trainer_without_tracker is None:
+        _trainer_without_tracker = create_dendrite_trainer()
+    return _trainer_without_tracker

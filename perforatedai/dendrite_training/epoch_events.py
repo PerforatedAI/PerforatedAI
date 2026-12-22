@@ -18,14 +18,9 @@ if TYPE_CHECKING:
     from perforatedbp.dendrite_losses.dendrite_loss_pbp import DendriteLoss
 
 def register_epoch_hooks() -> None:
-    # Imported at call time (not module top level) to avoid a circular import
-    from perforatedai import globals_perforatedai as GPA
-    start = GPA.pc.get_epoch_start_callbacks()
-    stop = GPA.pc.get_epoch_stop_callbacks()
-    start.clear();
-    stop.clear()  # so repeats do not accumulate
-    start.append(notify_epoch_start)
-    stop.append(notify_epoch_stop)
+    """Call the method register_epoch_hooks of the dendrite trainer, which holds the code of this function."""
+    from perforatedai.dendrite_training.dendrite_trainer import get_dendrite_trainer
+    return get_dendrite_trainer().register_epoch_hooks()
 
 def notify_epoch_start(tracker: TPA.PAINeuronModuleTracker) -> None:
     """
@@ -119,54 +114,6 @@ def _dendrite_losses_and_trackers_in_training_mode(
 
 
 def reset_candidate_scores_at_epoch_start(tracker: TPA.PAINeuronModuleTracker) -> None:
-    """
-    Reset each candidate's scores for the new epoch, at the start of an epoch in mode "p".
-
-    Moved unchanged from ``PAINeuronModuleTracker.start_epoch``, which calls it only in mode "p".
-    For every layer and candidate it copies ``best_score`` into ``epoch_start_best_score``, and sets
-    ``best_score_improved_this_epoch``, ``nodes_best_improved_this_epoch`` and ``nodes_improved_any``
-    to zero. Then, if perforated backpropagation is on, it sets
-    ``member_vars["best_mean_score_improved_this_epoch"]`` to 0.
-    """
-    # Imported at call time (not module top level) to avoid a circular import
-    from perforatedai import globals_perforatedai as GPA
-
-    for layer in tracker.neuron_module_vector:
-        for m in range(0, GPA.pc.get_global_candidates()):
-            with torch.no_grad():
-                if GPA.pc.get_verbose():
-                    print(f"Resetting score for {layer.name}")
-                # Snapshot best_score before reset so we can compute per-epoch improvement
-                layer.dendrite_module.dendrite_values[
-                    m
-                ].epoch_start_best_score.copy_(
-                    layer.dendrite_module.dendrite_values[
-                        m
-                    ].best_score.detach()
-                )
-                layer.dendrite_module.dendrite_values[
-                    m
-                ].best_score_improved_this_epoch = (
-                    layer.dendrite_module.dendrite_values[
-                        m
-                    ].best_score_improved_this_epoch
-                    * 0
-                )
-                layer.dendrite_module.dendrite_values[
-                    m
-                ].nodes_best_improved_this_epoch = (
-                    layer.dendrite_module.dendrite_values[
-                        m
-                    ].nodes_best_improved_this_epoch
-                    * 0
-                )
-                layer.dendrite_module.dendrite_values[
-                    m
-                ].nodes_improved_any = (
-                    layer.dendrite_module.dendrite_values[
-                        m
-                    ].nodes_improved_any
-                    * 0
-                )
-    if GPA.pc.get_perforated_backpropagation():
-        tracker.member_vars["best_mean_score_improved_this_epoch"] = 0
+    """Call the method reset_candidate_scores_at_epoch_start of the dendrite trainer, which holds the code of this function."""
+    from perforatedai.dendrite_training.dendrite_trainer import get_dendrite_trainer
+    return get_dendrite_trainer().reset_candidate_scores_at_epoch_start(tracker)
