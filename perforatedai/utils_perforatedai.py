@@ -2368,6 +2368,10 @@ def initialize_dendrites(model, sample_input, num_dendrites=1):
     model(sample_input.to(next(model.parameters()).device)).sum().backward()
     model.zero_grad()
     model.train(was_training)
+    # Save best_model before adding any dendrites. This gives the p->n switch
+    # a valid restore point even when training starts in p mode (neuron weights
+    # are unchanged by p mode, but the file must exist for the switch to succeed).
+    save_system(model, GPA.pc.get_save_name(), "best_model")
     num_cycles = int(2 * num_dendrites)
     for module in get_pai_modules(model, 0):
         simulate_cycles(module, num_cycles, doing_pai=True)
