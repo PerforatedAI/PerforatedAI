@@ -706,8 +706,11 @@ class PAINeuronModule(nn.Module):
 
         # If learning live, add the candidate's output to the neuron's output via the live weight
         if self.module_config.get_perforated_backpropagation():
-            out = get_dendrite_trainer().apply_live_candidate_to_output(
-                self, out, candidate_nonlinear_outs
+            out = get_dendrite_trainer().apply_candidate_to_output(
+                neuron_module=self,
+                output=out,
+                candidate_outputs=candidate_nonlinear_outs,
+                learn_dendrites_live=self.module_config.get_learn_dendrites_live(),
             )
 
         # Catch if processors are required
