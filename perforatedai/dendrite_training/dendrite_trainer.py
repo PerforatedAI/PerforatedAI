@@ -7,7 +7,8 @@ with the methods that need perforatedbp.
 create_dendrite_trainer returns that subclass when perforatedbp is installed, and a DendriteTrainer otherwise.
 
 These methods read and change no global state themselves (GPA.pc, GPA.pai_tracker and module variables):
-    create_dendrite, set_create_dendrite, ends_dendrite_training_at_once and skips_neuron_training.
+    create_dendrite, set_create_dendrite, ends_dendrite_training_at_once, skips_neuron_training and
+    on_epoch_stop.
 They get every setting and every value of the tracker that they use as an argument.
 The code that calls such a method reads the values just before the call. If the method returns values to store,
 that code stores them right after the call.
@@ -30,7 +31,7 @@ Other code finds the trainer with get_dendrite_trainer.
 from __future__ import annotations
 
 import sys
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Iterator
 
 import torch
 import torch.nn as nn
@@ -41,7 +42,9 @@ from perforatedai.dendrite_training import epoch_events
 from perforatedai.dendrite_training import licensed_adapter
 
 if TYPE_CHECKING:
+    from perforatedai import modules_perforatedai as MPA
     from perforatedai import tracker_perforatedai as TPA
+    from perforatedbp.dendrite_losses.dendrite_loss_pbp import DendriteLoss
 
 __all__ = [
     "DendriteTrainer",
@@ -392,6 +395,62 @@ class DendriteTrainer:
                     )
         if GPA.pc.get_perforated_backpropagation():
             tracker.member_vars["best_mean_score_improved_this_epoch"] = 0
+
+    def on_epoch_stop(self, neuron_modules: list[nn.Module], tracker: TPA.PAINeuronModuleTracker) -> None:
+        """Tell every layer's loss object that an epoch in dendrite training (mode "p") has ended.
+
+        First it calls on_epoch_stop(tracker) of every layer's loss object. Then, in a second pass over the layers,
+        it calls on_epoch_stop_dendrite(value_tracker) with the layer's first value tracker.
+
+        Args:
+            neuron_modules: The layers, each a PAINeuronModule.
+            tracker: The tracker, which this method only hands to the loss objects.
+        """
+        for dendrite_loss in self._dendrite_losses(neuron_modules=neuron_modules):
+            dendrite_loss.on_epoch_stop(tracker)
+        for dendrite_loss, value_tracker in self._dendrite_losses_and_value_trackers(neuron_modules=neuron_modules):
+            dendrite_loss.on_epoch_stop_dendrite(value_tracker)
+
+    @staticmethod
+    def _dendrite_losses(neuron_modules: list[nn.Module]) -> Iterator[DendriteLoss]:
+        """Yield each layer's loss object, in the order of neuron_modules.
+
+        A layer whose dendrite module has no attribute dendrite_loss is skipped.
+
+        Args:
+            neuron_modules: The layers, each a PAINeuronModule.
+
+        Yields:
+            The loss object of a layer's dendrite module.
+        """
+        for neuron_module in neuron_modules:
+            dendrite_loss: DendriteLoss | None = getattr(neuron_module.dendrite_module, "dendrite_loss", None)
+            if dendrite_loss is not None:
+                yield dendrite_loss
+
+    @staticmethod
+    def _dendrite_losses_and_value_trackers(
+        neuron_modules: list[nn.Module],
+    ) -> Iterator[tuple[DendriteLoss, MPA.DendriteValueTracker]]:
+        """Yield each layer's loss object with the layer's first value tracker, in the order of neuron_modules.
+
+        A layer without a loss object, or without value trackers, is skipped.
+
+        Args:
+            neuron_modules: The layers, each a PAINeuronModule.
+
+        Yields:
+            The pair (dendrite_loss, dendrite_values[0]) of a layer's dendrite module.
+        """
+        for neuron_module in neuron_modules:
+            dendrite_module: MPA.PAIDendriteModule = neuron_module.dendrite_module
+            dendrite_loss: DendriteLoss | None = getattr(dendrite_module, "dendrite_loss", None)
+            if dendrite_loss is None:
+                continue
+            dendrite_values: nn.ModuleList | None = getattr(dendrite_module, "dendrite_values", None)
+            if not dendrite_values:  # attribute missing, or the ModuleList is empty
+                continue
+            yield dendrite_loss, dendrite_values[0]
 
     def register_epoch_hooks(self) -> None:
         # Imported at call time (not module top level) to avoid a circular import

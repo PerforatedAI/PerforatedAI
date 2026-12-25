@@ -39,17 +39,17 @@ def notify_epoch_start(tracker: TPA.PAINeuronModuleTracker) -> None:
 
 
 def notify_epoch_stop(tracker: TPA.PAINeuronModuleTracker) -> None:
-    """     TODO this should be a method of some class
-    Call ``on_epoch_stop(tracker)`` on each dendrite module's ``DendriteLoss`` object.
-    See :func:`_dendrite_losses_in_training_mode` for exactly which objects are notified and
-    the dendrite-mode gate.  This signature (tracker only) matches what the ``stop_epoch``
-    boundary loop calls, so it can be registered directly in ``GPA.pc``'s
-    ``epoch_stop_callbacks``.
+    """Call the method on_epoch_stop of the dendrite trainer when the tracker is in dendrite training mode.
+
+    That method calls on_epoch_stop and on_epoch_stop_dendrite of each layer's DendriteLoss object.
+    In neuron mode this function does nothing. This signature (tracker only) matches what the
+    stop_epoch boundary loop calls, so it can be registered directly in GPA.pc's epoch_stop_callbacks.
     """
-    for dendrite_loss in _dendrite_losses_in_training_mode(tracker):
-        dendrite_loss.on_epoch_stop(tracker)
-    for dendrite_loss, value_tracker in _dendrite_losses_and_trackers_in_training_mode(tracker):
-        dendrite_loss.on_epoch_stop_dendrite(value_tracker)
+    if licensed_adapter.is_in_dendrite_training_mode(tracker):
+        from perforatedai.dendrite_training.dendrite_trainer import get_dendrite_trainer
+        get_dendrite_trainer().on_epoch_stop(
+            neuron_modules=tracker.neuron_module_vector, tracker=tracker
+        )
 
 
 
