@@ -15,8 +15,8 @@ that code stores them right after the call.
 
 These methods still read or change global state themselves. Each has the name and the parameters of the function that it
 took its code from, and that function now only calls the method:
-    filter_backward, set_dendrite_loss_class, create_new_dendrite_module, reset_candidate_scores_at_epoch_start
-    and register_epoch_hooks.
+    set_dendrite_loss_class, create_new_dendrite_module, reset_candidate_scores_at_epoch_start and
+    register_epoch_hooks.
 
 Some functions that the methods call still read settings themselves, for example the constructor of DendriteValueTracker.
 
@@ -31,7 +31,6 @@ Other code finds the trainer with get_dendrite_trainer.
 from __future__ import annotations
 
 import pdb
-import sys
 from typing import TYPE_CHECKING, Iterator
 
 import torch
@@ -83,125 +82,6 @@ class DendriteTrainer:
             True when the next switch follows at once.
         """
         return perforated_backpropagation and no_extra_n_modes
-
-    def filter_backward(self, grad_out, values, module=None):
-        """Filter backward pass for gradient processing.
-
-        This function processes gradients during the backward pass,
-        ensuring correct input dimensions,and applying perforated backpropagation if enabled.
-
-        Parameters
-        ----------
-        grad_out : torch.Tensor
-            The gradient output tensor from the backward pass.
-        values : DendriteValueTracker
-            A DendriteValueTracker instance containing values associated with the module being processed.
-        module : PAINeuronModule, optional
-            The owning PAINeuronModule instance. When provided and PBP is disabled,
-            the hook deregisters itself after the one-time initialization completes,
-            eliminating per-batch Python overhead on all subsequent backward passes.
-
-        Returns
-        -------
-        None
-        """
-        if GPA.pc.get_extra_verbose():
-            print(f"{values[0].layer_name} calling backward")
-
-        with torch.no_grad():
-            val = grad_out.detach()
-            # Fast path: Python bool set after first backward in this process.
-            # Fallback: current_d_init is a saved buffer — survives checkpoint reload
-            # even when _fb_init_done resets to False in a fresh process.
-            already_init = (module is not None and module._fb_init_done) or values[
-                0
-            ].current_d_init.item()
-            if not already_init:
-                # If input dimensions and gradient don't have same shape trigger error and quit
-                if len(values[0].this_output_dimensions) != len(grad_out.shape):
-                    print(
-                        "The following module has not properly set this_output_dimensions"
-                    )
-                    print(values[0].layer_name)
-                    print("it is expecting:")
-                    print(values[0].this_output_dimensions)
-                    print("but received")
-                    print(grad_out.shape)
-                    print(
-                        "to check these all at once set GPA.pc.set_debugging_output_dimensions(1)"
-                    )
-                    print(
-                        f"Call MODEL_VARIABLE{values[0].layer_name}.set_this_output_dimensions([...]) on this module after perforate_model"
-                    )
-                    print(
-                        "where the ... is replaced with the correct vector as described in section 4 of customization.md"
-                    )
-                    if not GPA.pc.get_debugging_output_dimensions():
-                        sys.exit(0)
-                    else:
-                        GPA.pc.set_debugging_output_dimensions(2)
-                        return
-                # Make sure that the input dimensions are correct
-                for i in range(len(values[0].this_output_dimensions)):
-                    if values[0].this_output_dimensions[i] == GPA.NODE_AXIS:
-                        continue
-                    # Make sure all input dimensions are either REDUCE_AXIS (reduce),
-                    # NOT_REDUCE_OR_NODE_AXIS (retain), or exact values (old format)
-                    if (
-                        not (grad_out.shape[i] == values[0].this_output_dimensions[i])
-                        and not values[0].this_output_dimensions[i] == GPA.REDUCE_AXIS
-                        and not values[0].this_output_dimensions[i]
-                        == GPA.NOT_REDUCE_OR_NODE_AXIS
-                    ):
-                        print(
-                            "The following module has not properly set this_output_dimensions with this incorrect shape"
-                        )
-                        print(values[0].layer_name)
-                        print("it is expecting:")
-                        print(values[0].this_output_dimensions)
-                        print("but received")
-                        print(grad_out.shape)
-                        print(
-                            "to check these all at once set GPA.pc.set_debugging_output_dimensions(1)"
-                        )
-                        if not GPA.pc.get_debugging_output_dimensions():
-                            sys.exit(0)
-                        else:
-                            GPA.pc.set_debugging_output_dimensions(2)
-                            return
-                # Setup the arrays with the now known shape
-                with torch.no_grad():
-                    if GPA.pc.get_verbose():
-                        print("setting d shape for")
-                        print(values[0].layer_name)
-                        print(val.size())
-
-                    values[0].set_out_channels(val.size())
-                    ndim = len(values[0].this_output_dimensions)
-                    storage_shape = [1] * ndim
-                    for _i in range(ndim):
-                        if (
-                            values[0].this_output_dimensions[_i]
-                            == GPA.NOT_REDUCE_OR_NODE_AXIS
-                        ):
-                            storage_shape[_i] = val.shape[_i]
-                    storage_shape[values[0].this_node_index.item()] = values[0].out_channels
-                    values[0].setup_arrays(storage_shape)
-                # Flag that it has been setup (both the GPU tensor and the fast Python bool)
-                values[0].current_d_init[0] = 1
-                if module is not None:
-                    module._fb_init_done = True
-                    # When PBP is disabled this hook has no further work to do.
-                    # Deregister it so it never fires again, eliminating per-batch
-                    # Python overhead on all subsequent backward passes.
-                    if (
-                        not GPA.pc.get_perforated_backpropagation()
-                        and module._fb_hook_handle is not None
-                    ):
-                        module._fb_hook_handle.remove()
-                        module._fb_hook_handle = None
-            if GPA.pc.get_perforated_backpropagation():
-                licensed_adapter.filter_backward_pb(val, values)
 
     def set_dendrite_loss_class(self, dendrite_module) -> "DendriteLoss":
         # TODO currently every PAIDendriteModule has the same loss class, should instead have more customizability

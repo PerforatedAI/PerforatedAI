@@ -738,7 +738,7 @@ class PAINeuronModule(nn.Module):
         # the one-time initialization completes (PBP=False path).
         if out.requires_grad and (not self._fb_init_done or GPA.pc.get_perforated_backpropagation()):
             self._fb_hook_handle = out.register_hook(
-                lambda grad: get_dendrite_trainer().filter_backward(grad, self.dendrite_module.dendrite_values, self)
+                lambda grad: filter_backward(grad, self.dendrite_module.dendrite_values, self)
             )
 
         # If there is a processor apply the second neuron stage
