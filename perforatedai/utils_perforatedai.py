@@ -2392,6 +2392,8 @@ def change_learning_modes(net, folder, name, doing_pai):
     If doing_pai is False this just allows training to continue longer rather than early stopping
 
     """
+    from perforatedai.dendrite_training.dendrite_trainer import get_dendrite_trainer
+
     # If not adding dendrites this just allows training to continue longer with flags
     # every time early stopping should be occurring
     if doing_pai is False:
@@ -2479,9 +2481,10 @@ def change_learning_modes(net, folder, name, doing_pai):
 
         # Because open source version is only doing neuron training for
         # gradient descent dendrites, switch back to n mode right away
-        if (
-            not GPA.pc.get_perforated_backpropagation()
-        ) or GPA.pc.get_no_extra_n_modes():
+        if get_dendrite_trainer().ends_dendrite_training_at_once(
+            perforated_backpropagation=GPA.pc.get_perforated_backpropagation(),
+            no_extra_n_modes=GPA.pc.get_no_extra_n_modes(),
+        ):
             net = change_learning_modes(net, folder, name, doing_pai)
     else:
         if not GPA.pc.get_silent():
@@ -2520,7 +2523,10 @@ def change_learning_modes(net, folder, name, doing_pai):
                 )
             save_system(net, folder, name)
         # if its just doing P for learn PAI live then switch back immediately
-        if GPA.pc.get_perforated_backpropagation() and GPA.pc.get_no_extra_n_modes():
+        if get_dendrite_trainer().skips_neuron_training(
+            perforated_backpropagation=GPA.pc.get_perforated_backpropagation(),
+            no_extra_n_modes=GPA.pc.get_no_extra_n_modes(),
+        ):
             net = change_learning_modes(net, folder, name, doing_pai)
 
     GPA.pai_tracker.member_vars["param_counts"].append(count_params(net))

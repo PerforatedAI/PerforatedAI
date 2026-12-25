@@ -1,22 +1,28 @@
 """
 The dendrite trainer: a class whose methods hold the code that creates and trains candidate dendrites.
 
-DendriteTrainer holds the code of seven functions of this package that code outside the package calls:
-filter_backward (backward_filter), set_dendrite_loss_class, create_dendrite, set_create_dendrite and
-create_new_dendrite_module (candidate_creation), and reset_candidate_scores_at_epoch_start and
-register_epoch_hooks (epoch_events). Each of those functions stays in its module, with the same name,
-parameters and defaults, and calls the method of the same name on the trainer that get_dendrite_trainer returns.
-The methods take the same parameters as those functions.
-
-The licensed package perforatedbp adds a subclass, CovarianceDendriteTrainer
-(perforatedbp.dendrite_training.dendrite_trainer_pbp), with the methods for its own functions.
+DendriteTrainer has the methods that work with and without the licensed package perforatedbp.
+perforatedbp adds a subclass, CovarianceDendriteTrainer (perforatedbp.dendrite_training.dendrite_trainer_pbp),
+with the methods that need perforatedbp.
 create_dendrite_trainer returns that subclass when perforatedbp is installed, and a DendriteTrainer otherwise.
 
-The methods read and change the same global state as the functions did (GPA.pc, GPA.pai_tracker and module variables).
-A trainer keeps no data of its own, so every trainer object behaves the same.
-The methods reach the other functions of these modules through the modules (for example candidate_creation.init_params),
-so they use the same function objects as before.
+These methods read and change no global state themselves (GPA.pc, GPA.pai_tracker and module variables):
+    create_dendrite, set_create_dendrite, ends_dendrite_training_at_once and skips_neuron_training.
+They get every setting and every value of the tracker that they use as an argument.
+The code that calls such a method reads the values just before the call. If the method returns values to store,
+that code stores them right after the call.
 
+These methods still read or change global state themselves. Each has the name and the parameters of the function that it
+took its code from, and that function now only calls the method:
+    filter_backward, set_dendrite_loss_class, create_new_dendrite_module, reset_candidate_scores_at_epoch_start
+    and register_epoch_hooks.
+
+Some functions that the methods call still read settings themselves, for example the constructor of DendriteValueTracker.
+
+The functions of this package that the code was taken from, such as candidate_creation.create_new_dendrite_module,
+keep their names and parameters, and call the methods.
+
+A trainer keeps no data of its own, so every trainer object behaves the same.
 The tracker (PAINeuronModuleTracker) creates one trainer in its constructor and keeps it as self.dendrite_trainer.
 Other code finds the trainer with get_dendrite_trainer.
 """
@@ -46,6 +52,33 @@ __all__ = [
 
 class DendriteTrainer:
     """The methods that create and train candidate dendrites, with the code of the functions of the same names."""
+
+    def ends_dendrite_training_at_once(self, perforated_backpropagation: bool, no_extra_n_modes: bool) -> bool:
+        """Tell whether a switch to dendrite training (mode "p") goes straight back to neuron training (mode "n").
+
+        Without perforated backpropagation the candidates are never trained on their own, so there is nothing to do
+        in mode "p".
+
+        Args:
+            perforated_backpropagation: The setting perforated_backpropagation.
+            no_extra_n_modes: The setting no_extra_n_modes.
+
+        Returns:
+            True when the next switch follows at once.
+        """
+        return (not perforated_backpropagation) or no_extra_n_modes
+
+    def skips_neuron_training(self, perforated_backpropagation: bool, no_extra_n_modes: bool) -> bool:
+        """Tell whether a switch to neuron training (mode "n") goes straight back to dendrite training (mode "p").
+
+        Args:
+            perforated_backpropagation: The setting perforated_backpropagation.
+            no_extra_n_modes: The setting no_extra_n_modes.
+
+        Returns:
+            True when the next switch follows at once.
+        """
+        return perforated_backpropagation and no_extra_n_modes
 
     def filter_backward(self, grad_out, values, module=None):
         """Filter backward pass for gradient processing.
