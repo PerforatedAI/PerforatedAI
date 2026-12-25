@@ -1132,7 +1132,21 @@ class PAIDendriteModule(nn.Module):
         None
             This function does not return a value.
         """
-        return get_dendrite_trainer().create_new_dendrite_module(dendrite_module=self, neuron_main_module=neuron_main_module)
+        return get_dendrite_trainer().create_candidates(
+            dendrite_module=self,
+            neuron_main_module=neuron_main_module,
+            global_candidates=GPA.pc.get_global_candidates(),
+            verbose=GPA.pc.get_verbose(),
+            modules_with_processing=GPA.pc.get_modules_with_processing(),
+            modules_processing_classes=GPA.pc.get_modules_processing_classes(),
+            module_names_with_processing=GPA.pc.get_module_names_with_processing(),
+            module_by_name_processing_classes=GPA.pc.get_module_by_name_processing_classes(),
+            device=GPA.pc.get_device(),
+            d_type=GPA.pc.get_d_type(),
+            candidate_weight_init_by_main=GPA.pc.get_candidate_weight_init_by_main(),
+            candidate_weight_initialization_multiplier=GPA.pc.get_candidate_weight_initialization_multiplier(),
+            perforated_backpropagation=GPA.pc.get_perforated_backpropagation(),
+        )
 
     def clear_processors(self):
         """Clear processors.

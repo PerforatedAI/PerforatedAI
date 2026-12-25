@@ -3,7 +3,7 @@ Creation of candidate dendrites - init_params and the bodies of four PAIDendrite
 
 Moved from perforatedai.modules_perforatedai.
 
-* init_params is unchanged, modules_perforatedai re-exports it.
+* init_params keeps its name and parameters, modules_perforatedai re-exports it.
 * create_new_dendrite_module, create_dendrite, set_create_dendrite and set_dendrite_loss_class
   hold the bodies of the PAIDendriteModule methods of the same names,
   with self renamed to dendrite_module. The methods stay on the class with their signatures and docstrings,
@@ -13,16 +13,12 @@ Moved from perforatedai.modules_perforatedai.
   Every attribute stays on the dendrite module.
 
 The calls into the licensed perforatedbp package go through licensed_adapter.
-set_parameter_type and utils_perforatedai are imported inside the functions that use them,
-because modules_perforatedai imports this module at module level.
 
-The code of create_new_dendrite_module, create_dendrite, set_create_dendrite and set_dendrite_loss_class is now in the
-methods of the same names of the dendrite trainer (perforatedai.dendrite_training.dendrite_trainer.DendriteTrainer).
-The PAIDendriteModule methods call those trainer methods, and each of the four functions here calls the trainer method of its name.
+The code of all five functions is now in methods of the dendrite trainer
+(perforatedai.dendrite_training.dendrite_trainer.DendriteTrainer): create_new_dendrite_module in create_candidates,
+init_params in initialize_candidate_weights, and the other three in the methods of their names.
+The PAIDendriteModule methods call those trainer methods, and each of the five functions here calls its trainer method.
 """
-
-import torch
-import torch.nn as nn
 
 from perforatedai import globals_perforatedai as GPA
 from perforatedai.dendrite_training import licensed_adapter
@@ -52,36 +48,34 @@ def init_params(module, neuron_main_module):
     None
         This function does not return a value.
     """
-    for param in module.parameters():
-        if param.dtype == torch.uint8:
-            param.data = torch.randint(0, 256, param.size(), dtype=torch.uint8)
-        else:
-            # If factoring in the main modules weights multiply the randn()
-            #  by the average abs value of the main modules weights
-            if GPA.pc.get_candidate_weight_init_by_main():
-                main_module_abs = 0
-                total_main_params = 0
-                for main_param in neuron_main_module.parameters():
-                    main_module_abs += main_param.abs().sum().item()
-                    total_main_params += main_param.numel()
-                if total_main_params > 0:
-                    main_module_abs /= total_main_params
-                else:
-                    main_module_abs = 1.0
-                multiplier = main_module_abs
-            else:
-                multiplier = 1.0
-            param.data = (
-                torch.randn(param.size(), dtype=param.dtype)
-                * GPA.pc.get_candidate_weight_initialization_multiplier()
-                * multiplier
-            )
+    # The code of this function is in the method initialize_candidate_weights of the dendrite trainer
+    from perforatedai.dendrite_training.dendrite_trainer import get_dendrite_trainer
+    get_dendrite_trainer().initialize_candidate_weights(
+        module=module,
+        neuron_main_module=neuron_main_module,
+        candidate_weight_init_by_main=GPA.pc.get_candidate_weight_init_by_main(),
+        candidate_weight_initialization_multiplier=GPA.pc.get_candidate_weight_initialization_multiplier(),
+    )
 
 
 def create_new_dendrite_module(dendrite_module, neuron_main_module):
-    """Call the method create_new_dendrite_module of the dendrite trainer, which holds the code of this function."""
+    """Read the settings and call the method create_candidates of the dendrite trainer, which holds the code of this function."""
     from perforatedai.dendrite_training.dendrite_trainer import get_dendrite_trainer
-    return get_dendrite_trainer().create_new_dendrite_module(dendrite_module, neuron_main_module)
+    return get_dendrite_trainer().create_candidates(
+        dendrite_module=dendrite_module,
+        neuron_main_module=neuron_main_module,
+        global_candidates=GPA.pc.get_global_candidates(),
+        verbose=GPA.pc.get_verbose(),
+        modules_with_processing=GPA.pc.get_modules_with_processing(),
+        modules_processing_classes=GPA.pc.get_modules_processing_classes(),
+        module_names_with_processing=GPA.pc.get_module_names_with_processing(),
+        module_by_name_processing_classes=GPA.pc.get_module_by_name_processing_classes(),
+        device=GPA.pc.get_device(),
+        d_type=GPA.pc.get_d_type(),
+        candidate_weight_init_by_main=GPA.pc.get_candidate_weight_init_by_main(),
+        candidate_weight_initialization_multiplier=GPA.pc.get_candidate_weight_initialization_multiplier(),
+        perforated_backpropagation=GPA.pc.get_perforated_backpropagation(),
+    )
 
 
 def create_dendrite(dendrite_module, parent_module):
