@@ -1347,7 +1347,26 @@ class PAIDendriteModule(nn.Module):
         # Return a dict which has all dendritic outputs after the activation functions were called
         if GPA.pc.get_perforated_backpropagation():
             candidate_outs, candidate_nonlinear_outs, candidate_non_zeroed = (
-                get_dendrite_trainer().forward_candidates(self, view_tuple, outs, *args2, **kwargs2)
+                get_dendrite_trainer().forward_candidates(
+                    dendrite_module=self,
+                    view_tuple=view_tuple,
+                    dendrite_outputs=outs,
+                    # A processor can return another type, for example a named tuple. The trainer cuts the
+                    # gradient of the inputs only inside containers of exactly these types
+                    inputs=tuple(args2),
+                    keyword_inputs=dict(kwargs2),
+                    mode=GPA.pai_tracker.member_vars["mode"],
+                    global_candidates=GPA.pc.get_global_candidates(),
+                    candidate_graph_mode=GPA.pc.get_candidate_graph_mode(),
+                    d_type=GPA.pc.get_d_type(),
+                    pai_forward_function=GPA.pc.get_pai_forward_function(),
+                    debugging_memory_leak=GPA.pc.get_debugging_memory_leak(),
+                    no_backward_workaround=GPA.pc.get_no_backward_workaround(),
+                    verbose=GPA.pc.get_verbose(),
+                    dendrite_learn_mode=GPA.pc.get_dendrite_learn_mode(),
+                    extra_verbose=GPA.pc.get_extra_verbose(),
+                    debugging_backwards_nan=GPA.pc.get_debugging_backwards_nan(),
+                )
             )
         else:
             candidate_outs, candidate_nonlinear_outs, candidate_non_zeroed = (
