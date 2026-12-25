@@ -2527,7 +2527,14 @@ class PAINeuronModuleTracker:
 
         if self.member_vars["mode"] == "p":
             # The dendrite trainer resets each candidate's scores for the new epoch.
-            self.dendrite_trainer.reset_candidate_scores_at_epoch_start(self)
+            self.member_vars.update(
+                self.dendrite_trainer.reset_candidate_scores(
+                    neuron_modules=self.neuron_module_vector,
+                    global_candidates=GPA.pc.get_global_candidates(),
+                    verbose=GPA.pc.get_verbose(),
+                    perforated_backpropagation=GPA.pc.get_perforated_backpropagation(),
+                )
+            )
         self.member_vars["num_epochs_run"] += 1
         self.member_vars["total_epochs_run"] = (
             self.member_vars["num_epochs_run"] + self.member_vars["overwritten_epochs"]

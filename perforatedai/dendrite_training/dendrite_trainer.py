@@ -8,15 +8,14 @@ create_dendrite_trainer returns that subclass when perforatedbp is installed, an
 
 These methods read and change no global state themselves (GPA.pc, GPA.pai_tracker and module variables):
     create_dendrite, set_create_dendrite, ends_dendrite_training_at_once, skips_neuron_training, on_epoch_stop,
-    accept_best_candidate and end_dendrite_training.
+    accept_best_candidate, end_dendrite_training, reset_candidate_scores and on_epoch_start.
 They get every setting and every value of the tracker that they use as an argument.
 The code that calls such a method reads the values just before the call. If the method returns values to store,
 that code stores them right after the call.
 
 These methods still read or change global state themselves. Each has the name and the parameters of the function that it
 took its code from, and that function now only calls the method:
-    set_dendrite_loss_class, create_new_dendrite_module, reset_candidate_scores_at_epoch_start and
-    register_epoch_hooks.
+    set_dendrite_loss_class, create_new_dendrite_module and register_epoch_hooks.
 
 Some functions that the methods call still read settings themselves, for example the constructor of DendriteValueTracker.
 
@@ -271,23 +270,32 @@ class DendriteTrainer:
             return neuron_module.candidate_to_top.detach().clone()
         return None
 
-    def reset_candidate_scores_at_epoch_start(self, tracker: TPA.PAINeuronModuleTracker) -> None:
-        """
-        Reset each candidate's scores for the new epoch, at the start of an epoch in mode "p".
+    def reset_candidate_scores(
+        self,
+        neuron_modules: list[nn.Module],
+        global_candidates: int,
+        verbose: bool,
+        perforated_backpropagation: bool,
+    ) -> dict[str, int]:
+        """Reset each candidate's scores for the new epoch, at the start of an epoch in mode "p".
 
-        Moved unchanged from ``PAINeuronModuleTracker.start_epoch``, which calls it only in mode "p".
-        For every layer and candidate it copies ``best_score`` into ``epoch_start_best_score``, and sets
-        ``best_score_improved_this_epoch``, ``nodes_best_improved_this_epoch`` and ``nodes_improved_any``
-        to zero. Then, if perforated backpropagation is on, it sets
-        ``member_vars["best_mean_score_improved_this_epoch"]`` to 0.
-        """
-        # Imported at call time (not module top level) to avoid a circular import
-        from perforatedai import globals_perforatedai as GPA
+        For every layer and candidate it copies best_score into epoch_start_best_score, and sets
+        best_score_improved_this_epoch, nodes_best_improved_this_epoch and nodes_improved_any to zero.
 
-        for layer in tracker.neuron_module_vector:
-            for m in range(0, GPA.pc.get_global_candidates()):
+        Args:
+            neuron_modules: The layers, each a PAINeuronModule.
+            global_candidates: The setting global_candidates, the number of candidates of each layer.
+            verbose: The setting verbose. When True, the method prints a line for each candidate.
+            perforated_backpropagation: The setting perforated_backpropagation.
+
+        Returns:
+            The entries of the tracker's member_vars that the caller must change: best_mean_score_improved_this_epoch
+            with the value 0 when perforated_backpropagation is on, and no entry otherwise.
+        """
+        for layer in neuron_modules:
+            for m in range(0, global_candidates):
                 with torch.no_grad():
-                    if GPA.pc.get_verbose():
+                    if verbose:
                         print(f"Resetting score for {layer.name}")
                     # Snapshot best_score before reset so we can compute per-epoch improvement
                     layer.dendrite_module.dendrite_values[
@@ -321,8 +329,24 @@ class DendriteTrainer:
                         ].nodes_improved_any
                         * 0
                     )
-        if GPA.pc.get_perforated_backpropagation():
-            tracker.member_vars["best_mean_score_improved_this_epoch"] = 0
+        if perforated_backpropagation:
+            return {"best_mean_score_improved_this_epoch": 0}
+        return {}
+
+    def on_epoch_start(self, neuron_modules: list[nn.Module], tracker: TPA.PAINeuronModuleTracker) -> None:
+        """Tell every layer's loss object that an epoch in dendrite training (mode "p") starts.
+
+        First it calls on_epoch_start(tracker) of every layer's loss object. Then, in a second pass over the layers,
+        it calls on_epoch_start_dendrite(value_tracker) with the layer's first value tracker.
+
+        Args:
+            neuron_modules: The layers, each a PAINeuronModule.
+            tracker: The tracker, which this method only hands to the loss objects.
+        """
+        for dendrite_loss in self._dendrite_losses(neuron_modules=neuron_modules):
+            dendrite_loss.on_epoch_start(tracker)
+        for dendrite_loss, value_tracker in self._dendrite_losses_and_value_trackers(neuron_modules=neuron_modules):
+            dendrite_loss.on_epoch_start_dendrite(value_tracker)
 
     def on_epoch_stop(self, neuron_modules: list[nn.Module], tracker: TPA.PAINeuronModuleTracker) -> None:
         """Tell every layer's loss object that an epoch in dendrite training (mode "p") has ended.
