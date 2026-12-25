@@ -7,8 +7,8 @@ with the methods that need perforatedbp.
 create_dendrite_trainer returns that subclass when perforatedbp is installed, and a DendriteTrainer otherwise.
 
 These methods read and change no global state themselves (GPA.pc, GPA.pai_tracker and module variables):
-    create_dendrite, set_create_dendrite, ends_dendrite_training_at_once, skips_neuron_training and
-    on_epoch_stop.
+    create_dendrite, set_create_dendrite, ends_dendrite_training_at_once, skips_neuron_training, on_epoch_stop
+    and accept_best_candidate.
 They get every setting and every value of the tracker that they use as an argument.
 The code that calls such a method reads the values just before the call. If the method returns values to store,
 that code stores them right after the call.
@@ -30,6 +30,7 @@ Other code finds the trainer with get_dendrite_trainer.
 
 from __future__ import annotations
 
+import pdb
 import sys
 from typing import TYPE_CHECKING, Iterator
 
@@ -342,6 +343,34 @@ class DendriteTrainer:
                         dtype=GPA.pc.get_d_type(),
                     )
                 )
+
+    def accept_best_candidate(self, dendrite_module: nn.Module, global_candidates: int) -> int:
+        """Say which candidate of a dendrite module becomes its new permanent dendrite.
+
+        Choosing between several candidates does not exist yet. With more than one candidate, this method prints
+        two messages and stops in the debugger, and then accepts candidate 0, as it does with one candidate.
+
+        Args:
+            dendrite_module: The layer's dendrite module, a PAIDendriteModule.
+            global_candidates: The setting global_candidates, the number of candidates of each layer.
+
+        Returns:
+            The number of the accepted candidate, which today is always 0.
+        """
+        if global_candidates > 1:
+            print(
+                "This was a flag that will be needed if using multiple candidates. "
+                "It's not set up yet but nice work finding it."
+            )
+            print(
+                "Note: with multiple candidates, best-score ranking in new_best() uses "
+                "unnormalized covariance (prev_dendrite_candidate_correlation) rather than "
+                "the normalized correlation coefficient. Candidates with larger output "
+                "magnitude will be favored regardless of true correlation quality. "
+                "Fix by tracking running sigma_V and sigma_E and dividing in new_best()."
+            )
+            pdb.set_trace()
+        return 0
 
     def reset_candidate_scores_at_epoch_start(self, tracker: TPA.PAINeuronModuleTracker) -> None:
         """

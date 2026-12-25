@@ -1186,20 +1186,10 @@ class PAIDendriteModule(nn.Module):
                     )
                 )
             with torch.no_grad():
-                if GPA.pc.get_global_candidates() > 1:
-                    print(
-                        "This was a flag that will be needed if using multiple candidates. "
-                        "It's not set up yet but nice work finding it."
-                    )
-                    print(
-                        "Note: with multiple candidates, best-score ranking in new_best() uses "
-                        "unnormalized covariance (prev_dendrite_candidate_correlation) rather than "
-                        "the normalized correlation coefficient. Candidates with larger output "
-                        "magnitude will be favored regardless of true correlation quality. "
-                        "Fix by tracking running sigma_V and sigma_E and dividing in new_best()."
-                    )
-                    pdb.set_trace()
-                plane_max_index = 0
+                plane_max_index = get_dendrite_trainer().accept_best_candidate(
+                    dendrite_module=self,
+                    global_candidates=GPA.pc.get_global_candidates(),
+                )
                 self.layers.append(
                     UPA.deep_copy_pai(self.best_candidate_module[plane_max_index])
                 )
