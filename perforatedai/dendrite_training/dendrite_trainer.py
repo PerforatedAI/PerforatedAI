@@ -23,6 +23,7 @@ Other code finds the trainer with get_dendrite_trainer.
 
 from __future__ import annotations
 
+import copy
 import pdb
 from typing import TYPE_CHECKING, Iterator
 
@@ -45,7 +46,11 @@ __all__ = [
 
 
 class DendriteTrainer:
-    """The methods that create and train candidate dendrites, with the code of the functions of the same names."""
+    """The methods that create and train candidate dendrites, with the code of the functions of the same names.
+
+    keep_candidate_weights, score_and_keep_candidates and score_epoch do not come from such functions.
+    score_and_keep_candidates works only in a subclass that defines score_epoch.
+    """
 
     def ends_dendrite_training_at_once(self, perforated_backpropagation: bool, no_extra_n_modes: bool) -> bool:
         """Tell whether a switch to dendrite training (mode "p") goes straight back to neuron training (mode "n").
@@ -297,6 +302,50 @@ class DendriteTrainer:
                         dtype=d_type,
                     )
                 )
+
+    def keep_candidate_weights(self, candidates: list[tuple[nn.Module, int]]) -> None:
+        """Save a copy of the current weights of the given candidates. The saved copy becomes the permanent dendrite.
+
+        It does not decide which candidates to save. The scoring method does that.
+
+        Args:
+            candidates: For each candidate, the layer's dendrite module (a PAIDendriteModule) and the candidate's number.
+        """
+        with torch.no_grad():
+            for dendrite_module, candidate_index in candidates:
+                # TODO, this actually is copying the entire module if any nodes are improved.  Perhaps in the future we should do node by node if possible.
+                dendrite_module.best_candidate_module[candidate_index] = copy.deepcopy(
+                    dendrite_module.candidate_module[candidate_index]
+                )
+                # Also save the weights of the connections from the permanent dendrites to this candidate
+                if dendrite_module.num_dendrites > 0:
+                    dendrite_module.best_dendrites_to_candidates_saved[candidate_index].copy_(
+                        dendrite_module.dendrites_to_candidates[candidate_index].data
+                    )
+
+    def score_and_keep_candidates(self, **scoring_inputs) -> tuple[bool, int | None]:
+        """Score the candidates at the end of an epoch, and save the weights of those that improved.
+
+        Args:
+            **scoring_inputs: The arguments of the subclass's method score_epoch.
+
+        Returns:
+            Whether training improved in this epoch, and the value that the caller must store in
+            member_vars["epoch_last_improved"], or None when that entry must stay as it is.
+        """
+        improved, epoch_last_improved, improved_candidates = self.score_epoch(**scoring_inputs)
+        self.keep_candidate_weights(candidates=improved_candidates)
+        return improved, epoch_last_improved
+
+    def score_epoch(self, **scoring_inputs) -> tuple[bool, int | None, list[tuple[nn.Module, int]]]:
+        """Decide which candidates improved in this epoch. Each subclass that trains candidates defines it.
+
+        Returns:
+            Whether training improved; the value that the caller must store in member_vars["epoch_last_improved"], or
+            None when that entry must stay as it is; and the candidates that improved, each as the layer's dendrite
+            module and the candidate's number.
+        """
+        raise NotImplementedError(f"{type(self).__name__} must define score_epoch")
 
     def initialize_candidate_weights(
         self,
