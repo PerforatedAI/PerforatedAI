@@ -156,11 +156,9 @@ def perforate_model(
     # the time perforate_model runs every module has finished importing, so this
     # runtime import cannot create a cycle.
     if GPA.pc.get_perforated_backpropagation():
-        # This import stays so that a missing perforatedbp still stops here with ModuleNotFoundError.
         import perforatedbp.tracker_pbp as TPB
-        from perforatedai.dendrite_training.dendrite_trainer import get_dendrite_trainer
 
-        get_dendrite_trainer().install_global_default_dendrite_mode()
+        TPB.install_global_default_dendrite_mode()
 
     GPA.pai_tracker = TPA.PAINeuronModuleTracker(
         doing_pai=doing_pai, save_name=save_name
@@ -196,9 +194,9 @@ def perforate_model(
     # import; its perforatedbp imports are only usable when perforated
     # backpropagation is enabled.
     if GPA.pc.get_perforated_backpropagation():
-        from perforatedai.dendrite_training.dendrite_trainer import get_dendrite_trainer
+        from perforatedai.dendrite_training.epoch_events import register_epoch_hooks
 
-        get_dendrite_trainer().register_epoch_hooks()
+        register_epoch_hooks()
 
     # Save config after perforation
     if not GPA.pc.get_testing_dendrite_capacity():

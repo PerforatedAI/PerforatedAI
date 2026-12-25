@@ -10,9 +10,18 @@ if TYPE_CHECKING:
     from perforatedai import tracker_perforatedai as TPA
 
 def register_epoch_hooks() -> None:
-    """Call the method register_epoch_hooks of the dendrite trainer, which holds the code of this function."""
-    from perforatedai.dendrite_training.dendrite_trainer import get_dendrite_trainer
-    return get_dendrite_trainer().register_epoch_hooks()
+    """Empty the lists of epoch callbacks in GPA.pc, and put notify_epoch_start and notify_epoch_stop into them.
+
+    It is a function and not a method of the dendrite trainer, because all it does is to change global state.
+    """
+    # Imported at call time (not module top level) to avoid a circular import
+    from perforatedai import globals_perforatedai as GPA
+    start = GPA.pc.get_epoch_start_callbacks()
+    stop = GPA.pc.get_epoch_stop_callbacks()
+    start.clear();
+    stop.clear()  # so repeats do not accumulate
+    start.append(notify_epoch_start)
+    stop.append(notify_epoch_stop)
 
 def notify_epoch_start(tracker: TPA.PAINeuronModuleTracker) -> None:
     """Call the method on_epoch_start of the dendrite trainer when the tracker is in dendrite training mode.

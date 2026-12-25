@@ -6,17 +6,10 @@ perforatedbp adds a subclass, CovarianceDendriteTrainer (perforatedbp.dendrite_t
 with the methods that need perforatedbp.
 create_dendrite_trainer returns that subclass when perforatedbp is installed, and a DendriteTrainer otherwise.
 
-These methods read and change no global state themselves (GPA.pc, GPA.pai_tracker and module variables):
-    create_dendrite, set_create_dendrite, ends_dendrite_training_at_once, skips_neuron_training, on_epoch_stop,
-    accept_best_candidate, end_dendrite_training, reset_candidate_scores, on_epoch_start, prepare_layer,
-    set_dendrite_loss_class, create_candidates and initialize_candidate_weights.
+The methods read and change no global state themselves (GPA.pc, GPA.pai_tracker and module variables).
 They get every setting and every value of the tracker that they use as an argument.
 The code that calls such a method reads the values just before the call. If the method returns values to store,
 that code stores them right after the call.
-
-These methods still read or change global state themselves. Each has the name and the parameters of the function that it
-took its code from, and that function now only calls the method:
-    register_epoch_hooks.
 
 Some functions that the methods call still read settings themselves, for example the constructor of DendriteValueTracker.
 
@@ -37,7 +30,6 @@ import torch
 import torch.nn as nn
 
 from perforatedai import globals_perforatedai as GPA
-from perforatedai.dendrite_training import epoch_events
 from perforatedai.dendrite_training import licensed_adapter
 
 if TYPE_CHECKING:
@@ -528,16 +520,6 @@ class DendriteTrainer:
             if not dendrite_values:  # attribute missing, or the ModuleList is empty
                 continue
             yield dendrite_loss, dendrite_values[0]
-
-    def register_epoch_hooks(self) -> None:
-        # Imported at call time (not module top level) to avoid a circular import
-        from perforatedai import globals_perforatedai as GPA
-        start = GPA.pc.get_epoch_start_callbacks()
-        stop = GPA.pc.get_epoch_stop_callbacks()
-        start.clear();
-        stop.clear()  # so repeats do not accumulate
-        start.append(epoch_events.notify_epoch_start)
-        stop.append(epoch_events.notify_epoch_stop)
 
 
 def create_dendrite_trainer() -> DendriteTrainer:
