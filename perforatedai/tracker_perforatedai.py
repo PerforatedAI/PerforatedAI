@@ -1814,9 +1814,15 @@ class PAINeuronModuleTracker:
             )
         self.member_vars["optimizer_instance"] = optimizer_instance
         if GPA.pc.get_perforated_backpropagation():
-            self.dendrite_trainer.setup_optimizer_pb(self.member_vars["optimizer_instance"])
-            for optimizer in additional_optimizers:
-                self.dendrite_trainer.filter_params(optimizer)
+            TPB.replace_step_and_zero_grad(self.member_vars["optimizer_instance"])
+            # The dendrite trainer removes the parameters that must not learn in the current mode.
+            self.dendrite_trainer.prepare_optimizer(
+                optimizer=self.member_vars["optimizer_instance"],
+                additional_optimizers=additional_optimizers,
+                mode=self.member_vars["mode"],
+                dendrite_update_mode=GPA.pc.get_dendrite_update_mode(),
+                verbose=GPA.pc.get_verbose(),
+            )
 
     def set_optimizer(self, optimizer):
         """Set optimizer type to be initialized later
