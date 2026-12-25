@@ -7,8 +7,8 @@ with the methods that need perforatedbp.
 create_dendrite_trainer returns that subclass when perforatedbp is installed, and a DendriteTrainer otherwise.
 
 These methods read and change no global state themselves (GPA.pc, GPA.pai_tracker and module variables):
-    create_dendrite, set_create_dendrite, ends_dendrite_training_at_once, skips_neuron_training, on_epoch_stop
-    and accept_best_candidate.
+    create_dendrite, set_create_dendrite, ends_dendrite_training_at_once, skips_neuron_training, on_epoch_stop,
+    accept_best_candidate and end_dendrite_training.
 They get every setting and every value of the tracker that they use as an argument.
 The code that calls such a method reads the values just before the call. If the method returns values to store,
 that code stores them right after the call.
@@ -371,6 +371,25 @@ class DendriteTrainer:
             )
             pdb.set_trace()
         return 0
+
+    def end_dendrite_training(
+        self, neuron_module: nn.Module, learn_dendrites_live: bool
+    ) -> torch.Tensor | None:
+        """Return the weights with which a layer's new permanent dendrite starts, when dendrite training ends.
+
+        When learning live, the candidate's output already has a learned weight, candidate_to_top.
+        The new dendrite keeps it.
+
+        Args:
+            neuron_module: The layer, a PAINeuronModule.
+            learn_dendrites_live: The layer's setting learn_dendrites_live.
+
+        Returns:
+            A copy of candidate_to_top when learning live. Otherwise None: the caller then starts with zeros.
+        """
+        if learn_dendrites_live:
+            return neuron_module.candidate_to_top.detach().clone()
+        return None
 
     def reset_candidate_scores_at_epoch_start(self, tracker: TPA.PAINeuronModuleTracker) -> None:
         """

@@ -503,16 +503,21 @@ class PAINeuronModule(nn.Module):
         # If returning to neuron training
         if mode == "n":
             self.dendrite_module.set_mode(mode)
+            # The weights that the candidate's output learned, or None if it was not learning live
+            new_dendrite_weights = get_dendrite_trainer().end_dendrite_training(
+                neuron_module=self,
+                learn_dendrites_live=self.module_config.get_learn_dendrites_live(),
+            )
             # Initialize the dendrite to neuron connections
             if self.dendrite_modules_added > 0:
-                if self.module_config.get_learn_dendrites_live():
+                if new_dendrite_weights is not None:
                     values = torch.cat(
                         (
                             self.dendrites_to_top[self.dendrite_modules_added - 1],
                             nn.Parameter(
-                                self.candidate_to_top.detach()
-                                .clone()
-                                .to(dtype=self.module_config.get_d_type())
+                                new_dendrite_weights.to(
+                                    dtype=self.module_config.get_d_type()
+                                )
                             ),
                         ),
                         0,
@@ -550,15 +555,15 @@ class PAINeuronModule(nn.Module):
                     )
                 )
             else:
-                if self.module_config.get_learn_dendrites_live():
+                if new_dendrite_weights is not None:
                     # Freeze previous entry before appending new one.
                     if len(self.dendrites_to_top) > 0:
                         self.dendrites_to_top[-1].requires_grad_(False)
                     self.dendrites_to_top.append(
                         nn.Parameter(
-                            self.candidate_to_top.detach()
-                            .clone()
-                            .to(dtype=self.module_config.get_d_type()),
+                            new_dendrite_weights.to(
+                                dtype=self.module_config.get_d_type()
+                            ),
                             requires_grad=True,
                         )
                     )
