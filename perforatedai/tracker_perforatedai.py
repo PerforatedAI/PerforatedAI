@@ -4163,8 +4163,7 @@ class PAINeuronModuleTracker:
             This function does not return a value.
         """
         if self.member_vars["mode"] == "p":
-            for module in self.neuron_module_vector:
-                module.apply_pb_grads()
+            self.dendrite_trainer.train_layers(neuron_modules=self.neuron_module_vector)
 
     def apply_pb_zero(self):
         """Apply perforated backpropagation zero gradients to all modules.
@@ -4179,5 +4178,4 @@ class PAINeuronModuleTracker:
             This function does not return a value.
         """
         if self.member_vars["mode"] == "p":
-            for module in self.neuron_module_vector:
-                module.apply_pb_zero()
+            self.dendrite_trainer.clear_step(neuron_modules=self.neuron_module_vector)
