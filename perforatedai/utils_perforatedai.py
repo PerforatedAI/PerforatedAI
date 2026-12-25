@@ -2405,6 +2405,13 @@ def start_p_mode(model, sample_input):
     """
     model = initialize_dendrites(model, sample_input, num_dendrites=0.5)
     GPA.pai_tracker.member_vars["mode"] = "p"
+    # Seed switch_epochs and n_switch_epochs so the p->n switch can read
+    # switch_epochs[-1] without crashing.  Mirrors what change_learning_modes
+    # appends when a normal n->p transition fires.
+    epoch = GPA.pai_tracker.member_vars["num_epochs_run"]
+    GPA.pai_tracker.member_vars["switch_epochs"].append(epoch)
+    GPA.pai_tracker.member_vars["n_switch_epochs"].append(epoch)
+    GPA.pai_tracker.member_vars["last_switch"] = epoch
     return model
 
 
