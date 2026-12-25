@@ -97,6 +97,9 @@ def set_create_dendrite(dendrite_module, fn):
 
 
 def set_dendrite_loss_class(dendrite_module) -> "DendriteLoss":
-    """Call the method set_dendrite_loss_class of the dendrite trainer, which holds the code of this function."""
+    """Read the installed loss class and call the method set_dendrite_loss_class of the dendrite trainer, which holds the code of this function."""
     from perforatedai.dendrite_training.dendrite_trainer import get_dendrite_trainer
-    return get_dendrite_trainer().set_dendrite_loss_class(dendrite_module)
+    return get_dendrite_trainer().set_dendrite_loss_class(
+        dendrite_module=dendrite_module,
+        loss_class=licensed_adapter.get_global_dendrite_loss_class(),
+    )

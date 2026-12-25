@@ -911,6 +911,7 @@ class TrackedNeuronModule(nn.Module):
 # Compatibility re-export: moved to perforatedai.dendrite_training.candidate_creation by step 5.5.
 from perforatedai.dendrite_training.candidate_creation import init_params
 from perforatedai.dendrite_training import candidate_creation
+from perforatedai.dendrite_training import licensed_adapter
 # The dendrite trainer, whose methods hold the code of the dendrite training functions that this module calls.
 from perforatedai.dendrite_training.dendrite_trainer import get_dendrite_trainer
 
@@ -963,8 +964,6 @@ class PAIDendriteModule(nn.Module):
         self.parent_module.requires_grad_(False)
         set_parameter_type(self.parent_module, "ignored")
         # Setup the input dimensions and node index for combining dendrite outputs
-        if GPA.pc.get_perforated_backpropagation():
-            get_dendrite_trainer().create_extra_tensors(self)
         device = next((p.device for p in initial_module.parameters()), None)
         if output_dimensions == []:
             self.register_buffer(
@@ -992,24 +991,30 @@ class PAIDendriteModule(nn.Module):
         # Store an activation function value if required
         self.activation_function_value = activation_function_value
         self.dendrite_values = nn.ModuleList([])
-        for j in range(0, GPA.pc.get_global_candidates()):
-            if GPA.pc.get_verbose():
-                print(f"creating dendrite Values for {self.name}")
-            self.dendrite_values.append(
-                DendriteValueTracker(
-                    False,
-                    self.activation_function_value,
-                    self.name,
-                    self.this_output_dimensions,
-                )
-            )
-        if GPA.pc.get_perforated_backpropagation():
-            self.dendrite_loss = self.set_dendrite_loss_class()
+        # The dendrite trainer adds what candidate training needs: a value tracker for each candidate and,
+        # with perforated backpropagation on, the loss object and the extra tensors
+        perforated_backpropagation = GPA.pc.get_perforated_backpropagation()
+        get_dendrite_trainer().prepare_layer(
+            dendrite_module=self,
+            global_candidates=GPA.pc.get_global_candidates(),
+            verbose=GPA.pc.get_verbose(),
+            perforated_backpropagation=perforated_backpropagation,
+            # This setting exists only when perforatedbp is installed
+            default_random_pai_to_candidates=(
+                GPA.pc.get_default_random_pai_to_candidates()
+                if perforated_backpropagation
+                else None
+            ),
+        )
+        if perforated_backpropagation:
             self.apply_pb_grads = MPB.apply_pb_grads.__get__(self, type(self))
             self.apply_pb_zero = MPB.apply_pb_zero.__get__(self, type(self))
 
     def set_dendrite_loss_class(self) -> 'DendriteLoss':
-        return get_dendrite_trainer().set_dendrite_loss_class(dendrite_module=self)
+        return get_dendrite_trainer().set_dendrite_loss_class(
+            dendrite_module=self,
+            loss_class=licensed_adapter.get_global_dendrite_loss_class(),
+        )
 
     def __getstate__(self):
         """Tell pickle what to save when this object is serialized (e.g. torch.save).

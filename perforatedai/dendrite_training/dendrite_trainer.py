@@ -8,14 +8,15 @@ create_dendrite_trainer returns that subclass when perforatedbp is installed, an
 
 These methods read and change no global state themselves (GPA.pc, GPA.pai_tracker and module variables):
     create_dendrite, set_create_dendrite, ends_dendrite_training_at_once, skips_neuron_training, on_epoch_stop,
-    accept_best_candidate, end_dendrite_training, reset_candidate_scores and on_epoch_start.
+    accept_best_candidate, end_dendrite_training, reset_candidate_scores, on_epoch_start, prepare_layer and
+    set_dendrite_loss_class.
 They get every setting and every value of the tracker that they use as an argument.
 The code that calls such a method reads the values just before the call. If the method returns values to store,
 that code stores them right after the call.
 
 These methods still read or change global state themselves. Each has the name and the parameters of the function that it
 took its code from, and that function now only calls the method:
-    set_dendrite_loss_class, create_new_dendrite_module and register_epoch_hooks.
+    create_new_dendrite_module and register_epoch_hooks.
 
 Some functions that the methods call still read settings themselves, for example the constructor of DendriteValueTracker.
 
@@ -82,9 +83,62 @@ class DendriteTrainer:
         """
         return perforated_backpropagation and no_extra_n_modes
 
-    def set_dendrite_loss_class(self, dendrite_module) -> "DendriteLoss":
+    def prepare_layer(
+        self,
+        dendrite_module: nn.Module,
+        global_candidates: int,
+        verbose: bool,
+        perforated_backpropagation: bool,
+        default_random_pai_to_candidates: bool | None,
+    ) -> None:
+        """Give a new dendrite module what candidate training needs.
+
+        It adds one value tracker for each candidate to dendrite_module.dendrite_values. With perforated
+        backpropagation on, it first calls create_extra_tensors (a method of the subclass of perforatedbp), and at the
+        end it creates the loss object, dendrite_module.dendrite_loss. For that it calls
+        dendrite_module.set_dendrite_loss_class(), which reads the installed loss class.
+
+        Args:
+            dendrite_module: The layer's dendrite module, a PAIDendriteModule that is being constructed.
+            global_candidates: The setting global_candidates, the number of candidates of each layer.
+            verbose: The setting verbose. When True, the method prints a line for each value tracker.
+            perforated_backpropagation: The setting perforated_backpropagation.
+            default_random_pai_to_candidates: The setting default_random_pai_to_candidates, or None when
+                perforated_backpropagation is off.
+        """
+        # Imported here, not at module level: dendrite_value_tracker is loaded by modules_perforatedai, which imports this module.
+        from perforatedai.dendrite_training.dendrite_value_tracker import DendriteValueTracker
+
+        if perforated_backpropagation:
+            self.create_extra_tensors(
+                dendrite_module=dendrite_module,
+                default_random_pai_to_candidates=default_random_pai_to_candidates,
+            )
+        for j in range(0, global_candidates):
+            if verbose:
+                print(f"creating dendrite Values for {dendrite_module.name}")
+            dendrite_module.dendrite_values.append(
+                DendriteValueTracker(
+                    False,
+                    dendrite_module.activation_function_value,
+                    dendrite_module.name,
+                    dendrite_module.this_output_dimensions,
+                )
+            )
+        if perforated_backpropagation:
+            dendrite_module.dendrite_loss = dendrite_module.set_dendrite_loss_class()
+
+    def set_dendrite_loss_class(self, dendrite_module: nn.Module, loss_class: type[DendriteLoss]) -> DendriteLoss:
+        """Create the loss object of a dendrite module.
+
+        Args:
+            dendrite_module: The layer's dendrite module, a PAIDendriteModule.
+            loss_class: The installed candidate-loss class.
+
+        Returns:
+            A new object of loss_class.
+        """
         # TODO currently every PAIDendriteModule has the same loss class, should instead have more customizability
-        loss_class = licensed_adapter.get_global_dendrite_loss_class()
         return loss_class()
 
     def create_dendrite(self, dendrite_module, parent_module):
