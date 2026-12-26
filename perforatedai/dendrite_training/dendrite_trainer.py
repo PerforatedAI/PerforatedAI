@@ -50,6 +50,7 @@ class DendriteTrainer:
 
     keep_candidate_weights, score_and_keep_candidates and score_epoch do not come from such functions.
     score_and_keep_candidates works only in a subclass that defines score_epoch.
+    reset_candidate_scores does nothing here. A subclass whose scoring stores values for each epoch defines it again.
     """
 
     def ends_dendrite_training_at_once(self, perforated_backpropagation: bool, no_extra_n_modes: bool) -> bool:
@@ -442,53 +443,16 @@ class DendriteTrainer:
         global_candidates: int,
         verbose: bool,
     ) -> None:
-        """Reset each candidate's scores for the new epoch, at the start of an epoch in mode "p".
+        """Clear what the scoring stored for one epoch, at the start of the next epoch in mode "p".
 
-        For every layer and candidate it copies best_score into epoch_start_best_score, and sets
-        best_score_improved_this_epoch, nodes_best_improved_this_epoch and nodes_improved_any to zero.
+        This class stores nothing for each epoch, so the method does nothing. A subclass whose scoring stores such
+        values defines the method again and clears them.
 
         Args:
             neuron_modules: The layers, each a PAINeuronModule.
             global_candidates: The setting global_candidates, the number of candidates of each layer.
-            verbose: The setting verbose. When True, the method prints a line for each candidate.
+            verbose: The setting verbose.
         """
-        for layer in neuron_modules:
-            for m in range(0, global_candidates):
-                with torch.no_grad():
-                    if verbose:
-                        print(f"Resetting score for {layer.name}")
-                    # Snapshot best_score before reset so we can compute per-epoch improvement
-                    layer.dendrite_module.dendrite_values[
-                        m
-                    ].epoch_start_best_score.copy_(
-                        layer.dendrite_module.dendrite_values[
-                            m
-                        ].best_score.detach()
-                    )
-                    layer.dendrite_module.dendrite_values[
-                        m
-                    ].best_score_improved_this_epoch = (
-                        layer.dendrite_module.dendrite_values[
-                            m
-                        ].best_score_improved_this_epoch
-                        * 0
-                    )
-                    layer.dendrite_module.dendrite_values[
-                        m
-                    ].nodes_best_improved_this_epoch = (
-                        layer.dendrite_module.dendrite_values[
-                            m
-                        ].nodes_best_improved_this_epoch
-                        * 0
-                    )
-                    layer.dendrite_module.dendrite_values[
-                        m
-                    ].nodes_improved_any = (
-                        layer.dendrite_module.dendrite_values[
-                            m
-                        ].nodes_improved_any
-                        * 0
-                    )
 
     def on_epoch_start(self, neuron_modules: list[nn.Module], tracker: TPA.PAINeuronModuleTracker) -> None:
         """Tell every layer's loss object that an epoch in dendrite training (mode "p") starts.
