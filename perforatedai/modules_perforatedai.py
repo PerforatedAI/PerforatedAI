@@ -916,6 +916,34 @@ from perforatedai.dendrite_training import licensed_adapter
 from perforatedai.dendrite_training.dendrite_trainer import get_dendrite_trainer
 
 
+def choose_best_candidate(global_candidates: int) -> int:
+    """Choose which of a layer's candidates becomes its new permanent dendrite.
+
+    Comparing several candidates does not exist yet. With more than one candidate, this function prints two
+    messages and stops in the debugger, and then chooses candidate 0, as it does with one candidate.
+
+    Args:
+        global_candidates: The setting global_candidates, the number of candidates of each layer.
+
+    Returns:
+        The number of the chosen candidate, which today is always 0.
+    """
+    if global_candidates > 1:
+        print(
+            "This was a flag that will be needed if using multiple candidates. "
+            "It's not set up yet but nice work finding it."
+        )
+        print(
+            "Note: with multiple candidates, best-score ranking in new_best() uses "
+            "unnormalized covariance (prev_dendrite_candidate_correlation) rather than "
+            "the normalized correlation coefficient. Candidates with larger output "
+            "magnitude will be favored regardless of true correlation quality. "
+            "Fix by tracking running sigma_V and sigma_E and dividing in new_best()."
+        )
+        pdb.set_trace()
+    return 0
+
+
 class PAIDendriteModule(nn.Module):
     """Module containing all dendrites modules added to the neuron module."""
 
@@ -1210,9 +1238,8 @@ class PAIDendriteModule(nn.Module):
                     )
                 )
             with torch.no_grad():
-                plane_max_index = get_dendrite_trainer().accept_best_candidate(
-                    dendrite_module=self,
-                    global_candidates=GPA.pc.get_global_candidates(),
+                plane_max_index = choose_best_candidate(
+                    global_candidates=GPA.pc.get_global_candidates()
                 )
                 self.layers.append(
                     UPA.deep_copy_pai(self.best_candidate_module[plane_max_index])

@@ -24,7 +24,6 @@ Other code finds the trainer with get_dendrite_trainer.
 from __future__ import annotations
 
 import copy
-import pdb
 from typing import TYPE_CHECKING, Iterator
 
 import torch
@@ -389,34 +388,6 @@ class DendriteTrainer:
                     * candidate_weight_initialization_multiplier
                     * multiplier
                 )
-
-    def accept_best_candidate(self, dendrite_module: nn.Module, global_candidates: int) -> int:
-        """Say which candidate of a dendrite module becomes its new permanent dendrite.
-
-        Choosing between several candidates does not exist yet. With more than one candidate, this method prints
-        two messages and stops in the debugger, and then accepts candidate 0, as it does with one candidate.
-
-        Args:
-            dendrite_module: The layer's dendrite module, a PAIDendriteModule.
-            global_candidates: The setting global_candidates, the number of candidates of each layer.
-
-        Returns:
-            The number of the accepted candidate, which today is always 0.
-        """
-        if global_candidates > 1:
-            print(
-                "This was a flag that will be needed if using multiple candidates. "
-                "It's not set up yet but nice work finding it."
-            )
-            print(
-                "Note: with multiple candidates, best-score ranking in new_best() uses "
-                "unnormalized covariance (prev_dendrite_candidate_correlation) rather than "
-                "the normalized correlation coefficient. Candidates with larger output "
-                "magnitude will be favored regardless of true correlation quality. "
-                "Fix by tracking running sigma_V and sigma_E and dividing in new_best()."
-            )
-            pdb.set_trace()
-        return 0
 
     def end_dendrite_training(
         self, neuron_module: nn.Module, learn_dendrites_live: bool
