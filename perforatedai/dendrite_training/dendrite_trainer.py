@@ -232,38 +232,19 @@ class DendriteTrainer:
         with torch.no_grad():
             for i in range(0, global_candidates):
 
-                new_module = dendrite_module.create_dendrite(dendrite_module.parent_module)
-                new_module.requires_grad_(True)
-                self.initialize_candidate_weights(
-                    module=new_module,
+                self._add_candidate(
+                    dendrite_module=dendrite_module,
                     neuron_main_module=neuron_main_module,
                     candidate_weight_init_by_main=candidate_weight_init_by_main,
                     candidate_weight_initialization_multiplier=candidate_weight_initialization_multiplier,
                 )
-                dendrite_module.candidate_module.append(new_module)
-                best = dendrite_module.create_dendrite(new_module)
-                best.requires_grad_(False)
-                dendrite_module.best_candidate_module.append(best)
-                if (
-                    type(dendrite_module.parent_module)
-                    in modules_with_processing
-                ):
-                    module_index = modules_with_processing.index(
-                        type(dendrite_module.parent_module)
-                    )
-                    dendrite_module.candidate_processors.append(
-                        modules_processing_classes[module_index]()
-                    )
-                elif (
-                    type(dendrite_module.parent_module).__name__
-                    in module_names_with_processing
-                ):
-                    module_index = module_names_with_processing.index(
-                        type(dendrite_module.parent_module).__name__
-                    )
-                    dendrite_module.candidate_processors.append(
-                        module_by_name_processing_classes[module_index]()
-                    )
+                self._add_candidate_processor(
+                    dendrite_module=dendrite_module,
+                    modules_with_processing=modules_with_processing,
+                    modules_processing_classes=modules_processing_classes,
+                    module_names_with_processing=module_names_with_processing,
+                    module_by_name_processing_classes=module_by_name_processing_classes,
+                )
                 set_parameter_type(dendrite_module.candidate_module[i], "candidate")
                 set_parameter_type(dendrite_module.best_candidate_module[i], "ignored")
 
@@ -277,31 +258,131 @@ class DendriteTrainer:
 
         # If there are already dendrites initialize the dendrite to dendrite connections
         if dendrite_module.num_dendrites > 0:
-            dendrite_module.dendrites_to_candidates = nn.ParameterList()
-            for j in range(0, global_candidates):
-                dendrite_module.dendrites_to_candidates.append(
-                    nn.Parameter(
-                        torch.zeros(
-                            (dendrite_module.num_dendrites, dendrite_module.out_channels),
-                            device=device,
-                            dtype=d_type,
-                        ),
-                        requires_grad=True,
-                    )
-                )
-                if perforated_backpropagation:
-                    licensed_adapter.init_candidates(dendrite_module, j)
-            set_parameter_type(dendrite_module.dendrites_to_candidates, "candidate")
-            # Initialize best_dendrites_to_candidates_saved to snapshot peak-correlation weights at epoch boundaries
-            dendrite_module.best_dendrites_to_candidates_saved = []
-            for j in range(0, global_candidates):
-                dendrite_module.best_dendrites_to_candidates_saved.append(
+            self._create_dendrite_connections(
+                dendrite_module=dendrite_module,
+                global_candidates=global_candidates,
+                device=device,
+                d_type=d_type,
+                perforated_backpropagation=perforated_backpropagation,
+            )
+
+    def _add_candidate(
+        self,
+        dendrite_module: nn.Module,
+        neuron_main_module: nn.Module,
+        candidate_weight_init_by_main: bool,
+        candidate_weight_initialization_multiplier: float,
+    ) -> None:
+        """Create one candidate with small random weights, and the copy that will hold its best version.
+
+        Both are appended to the lists of dendrite_module.
+
+        Args:
+            dendrite_module: The layer's dendrite module, a PAIDendriteModule.
+            neuron_main_module: The layer's main module.
+            candidate_weight_init_by_main: The setting candidate_weight_init_by_main. When True, the size of the main
+                module's weights sets the size of the random weights.
+            candidate_weight_initialization_multiplier: The setting candidate_weight_initialization_multiplier, a
+                factor for the random weights.
+        """
+        new_module = dendrite_module.create_dendrite(dendrite_module.parent_module)
+        new_module.requires_grad_(True)
+        self.initialize_candidate_weights(
+            module=new_module,
+            neuron_main_module=neuron_main_module,
+            candidate_weight_init_by_main=candidate_weight_init_by_main,
+            candidate_weight_initialization_multiplier=candidate_weight_initialization_multiplier,
+        )
+        dendrite_module.candidate_module.append(new_module)
+        best = dendrite_module.create_dendrite(new_module)
+        best.requires_grad_(False)
+        dendrite_module.best_candidate_module.append(best)
+
+    @staticmethod
+    def _add_candidate_processor(
+        dendrite_module: nn.Module,
+        modules_with_processing: list[type],
+        modules_processing_classes: list[type],
+        module_names_with_processing: list[str],
+        module_by_name_processing_classes: list[type],
+    ) -> None:
+        """Create a processor for one candidate, if the layer's type has one.
+
+        Args:
+            dendrite_module: The layer's dendrite module, a PAIDendriteModule.
+            modules_with_processing: The setting modules_with_processing, the layer types with a processor.
+            modules_processing_classes: The setting modules_processing_classes, the processor class of each of them.
+            module_names_with_processing: The setting module_names_with_processing, layer type names with a processor.
+            module_by_name_processing_classes: The setting module_by_name_processing_classes, the processor class of
+                each of them.
+        """
+        if (
+            type(dendrite_module.parent_module)
+            in modules_with_processing
+        ):
+            module_index = modules_with_processing.index(
+                type(dendrite_module.parent_module)
+            )
+            dendrite_module.candidate_processors.append(
+                modules_processing_classes[module_index]()
+            )
+        elif (
+            type(dendrite_module.parent_module).__name__
+            in module_names_with_processing
+        ):
+            module_index = module_names_with_processing.index(
+                type(dendrite_module.parent_module).__name__
+            )
+            dendrite_module.candidate_processors.append(
+                module_by_name_processing_classes[module_index]()
+            )
+
+    @staticmethod
+    def _create_dendrite_connections(
+        dendrite_module: nn.Module,
+        global_candidates: int,
+        device: torch.device | str,
+        d_type: torch.dtype,
+        perforated_backpropagation: bool,
+    ) -> None:
+        """Create the weights from the permanent dendrites to each candidate, and the place for their best values.
+
+        Args:
+            dendrite_module: The layer's dendrite module, a PAIDendriteModule.
+            global_candidates: The setting global_candidates, the number of candidates of each layer.
+            device: The setting device.
+            d_type: The setting d_type, the data type of the weights.
+            perforated_backpropagation: The setting perforated_backpropagation. When True, the trained weights get
+                their starting values from init_candidates.
+        """
+        # Imported here, not at module level: modules_perforatedai imports this module.
+        from perforatedai.modules_perforatedai import set_parameter_type
+
+        dendrite_module.dendrites_to_candidates = nn.ParameterList()
+        for j in range(0, global_candidates):
+            dendrite_module.dendrites_to_candidates.append(
+                nn.Parameter(
                     torch.zeros(
                         (dendrite_module.num_dendrites, dendrite_module.out_channels),
                         device=device,
                         dtype=d_type,
-                    )
+                    ),
+                    requires_grad=True,
                 )
+            )
+            if perforated_backpropagation:
+                licensed_adapter.init_candidates(dendrite_module, j)
+        set_parameter_type(dendrite_module.dendrites_to_candidates, "candidate")
+        # Initialize best_dendrites_to_candidates_saved to snapshot peak-correlation weights at epoch boundaries
+        dendrite_module.best_dendrites_to_candidates_saved = []
+        for j in range(0, global_candidates):
+            dendrite_module.best_dendrites_to_candidates_saved.append(
+                torch.zeros(
+                    (dendrite_module.num_dendrites, dendrite_module.out_channels),
+                    device=device,
+                    dtype=d_type,
+                )
+            )
 
     def keep_candidate_weights(self, candidates: list[tuple[nn.Module, int]]) -> None:
         """Save a copy of the current weights of the given candidates. The saved copy becomes the permanent dendrite.
@@ -371,16 +452,7 @@ class DendriteTrainer:
                 # If factoring in the main modules weights multiply the randn()
                 #  by the average abs value of the main modules weights
                 if candidate_weight_init_by_main:
-                    main_module_abs = 0
-                    total_main_params = 0
-                    for main_param in neuron_main_module.parameters():
-                        main_module_abs += main_param.abs().sum().item()
-                        total_main_params += main_param.numel()
-                    if total_main_params > 0:
-                        main_module_abs /= total_main_params
-                    else:
-                        main_module_abs = 1.0
-                    multiplier = main_module_abs
+                    multiplier = self._average_absolute_weight(neuron_main_module=neuron_main_module)
                 else:
                     multiplier = 1.0
                 param.data = (
@@ -388,6 +460,27 @@ class DendriteTrainer:
                     * candidate_weight_initialization_multiplier
                     * multiplier
                 )
+
+    @staticmethod
+    def _average_absolute_weight(neuron_main_module: nn.Module) -> float:
+        """Compute the average absolute value of the main module's weights, or 1.0 when it has no weights.
+
+        Args:
+            neuron_main_module: The layer's main module.
+
+        Returns:
+            The average, or 1.0 when the module has no weights.
+        """
+        main_module_abs = 0
+        total_main_params = 0
+        for main_param in neuron_main_module.parameters():
+            main_module_abs += main_param.abs().sum().item()
+            total_main_params += main_param.numel()
+        if total_main_params > 0:
+            main_module_abs /= total_main_params
+        else:
+            main_module_abs = 1.0
+        return main_module_abs
 
     def end_dendrite_training(
         self, neuron_module: nn.Module, learn_dendrites_live: bool
