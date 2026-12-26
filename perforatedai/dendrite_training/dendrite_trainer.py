@@ -441,8 +441,7 @@ class DendriteTrainer:
         neuron_modules: list[nn.Module],
         global_candidates: int,
         verbose: bool,
-        perforated_backpropagation: bool,
-    ) -> dict[str, int]:
+    ) -> None:
         """Reset each candidate's scores for the new epoch, at the start of an epoch in mode "p".
 
         For every layer and candidate it copies best_score into epoch_start_best_score, and sets
@@ -452,11 +451,6 @@ class DendriteTrainer:
             neuron_modules: The layers, each a PAINeuronModule.
             global_candidates: The setting global_candidates, the number of candidates of each layer.
             verbose: The setting verbose. When True, the method prints a line for each candidate.
-            perforated_backpropagation: The setting perforated_backpropagation.
-
-        Returns:
-            The entries of the tracker's member_vars that the caller must change: best_mean_score_improved_this_epoch
-            with the value 0 when perforated_backpropagation is on, and no entry otherwise.
         """
         for layer in neuron_modules:
             for m in range(0, global_candidates):
@@ -495,9 +489,6 @@ class DendriteTrainer:
                         ].nodes_improved_any
                         * 0
                     )
-        if perforated_backpropagation:
-            return {"best_mean_score_improved_this_epoch": 0}
-        return {}
 
     def on_epoch_start(self, neuron_modules: list[nn.Module], tracker: TPA.PAINeuronModuleTracker) -> None:
         """Tell every layer's loss object that an epoch in dendrite training (mode "p") starts.

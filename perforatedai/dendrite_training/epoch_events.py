@@ -54,16 +54,16 @@ def notify_epoch_stop(tracker: TPA.PAINeuronModuleTracker) -> None:
 def reset_candidate_scores_at_epoch_start(tracker: TPA.PAINeuronModuleTracker) -> None:
     """Call the method reset_candidate_scores of the dendrite trainer, which holds the code of this function.
 
-    The entries that the method returns are stored in tracker.member_vars.
+    When the setting perforated_backpropagation is on, it also sets
+    tracker.member_vars["best_mean_score_improved_this_epoch"] to 0.
     """
     # Imported at call time (not module top level) to avoid a circular import
     from perforatedai import globals_perforatedai as GPA
     from perforatedai.dendrite_training.dendrite_trainer import get_dendrite_trainer
-    tracker.member_vars.update(
-        get_dendrite_trainer().reset_candidate_scores(
-            neuron_modules=tracker.neuron_module_vector,
-            global_candidates=GPA.pc.get_global_candidates(),
-            verbose=GPA.pc.get_verbose(),
-            perforated_backpropagation=GPA.pc.get_perforated_backpropagation(),
-        )
+    get_dendrite_trainer().reset_candidate_scores(
+        neuron_modules=tracker.neuron_module_vector,
+        global_candidates=GPA.pc.get_global_candidates(),
+        verbose=GPA.pc.get_verbose(),
     )
+    if GPA.pc.get_perforated_backpropagation():
+        tracker.member_vars["best_mean_score_improved_this_epoch"] = 0
